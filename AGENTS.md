@@ -9,6 +9,9 @@ Repository-specific instructions for coding agents working on `VoiceBarDictate`.
 - Primary source folder: `Sources/VoiceBarDictate`.
 - Dark mode only. `docs/design/voicebar-dark-mockups.html` is the visual reference for the popover, overlay, and
   menu bar icon; `docs/design/README.md` lists the design rules. Match it when changing UI.
+- App icon: `Resources/AppIcon.icns`, drawn by `scripts/make-app-icon.swift` (run it with `swift` after editing) and
+  copied into the bundle by `scripts/build-app-bundle.sh`. Keep the 824-point continuous-corner body so macOS 26+
+  doesn't put it on a grey tile.
 
 ## Build and Run
 - Build with `swift build`.
