@@ -277,7 +277,7 @@ struct SettingsView: View {
             if appState.hasAccessibilityPermission {
                 footnote("While dictating, press Escape to cancel or Return to finish.")
             } else {
-                footnote("Enable VoiceBarDictate in Privacy & Security → Accessibility to paste transcripts and use automatic context.")
+                footnote("Enable VoiceBar in Privacy & Security → Accessibility to paste transcripts and use automatic context.")
             }
         }
     }

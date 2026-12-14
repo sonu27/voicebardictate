@@ -159,7 +159,7 @@ struct MultipartFormBody {
 
     func writeToTemporaryFile() throws -> URL {
         let bodyURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("VoiceBarDictate-upload-\(UUID().uuidString)")
+            .appendingPathComponent("VoiceBar-upload-\(UUID().uuidString)")
             .appendingPathExtension("multipart")
         guard FileManager.default.createFile(atPath: bodyURL.path, contents: nil) else {
             throw CocoaError(.fileWriteUnknown)

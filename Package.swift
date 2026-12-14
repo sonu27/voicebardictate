@@ -2,13 +2,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "VoiceBarDictate",
+    name: "VoiceBar",
     platforms: [
         .macOS(.v14)
     ],
     products: [
         .executable(
-            name: "VoiceBarDictate",
+            name: "VoiceBar",
             targets: ["VoiceBarDictate"]
         )
     ],

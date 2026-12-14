@@ -3,7 +3,7 @@ import AppKit
 /// AppKit entry point. The app is a menu bar utility, so it owns its status item, panel, and Settings window
 /// directly instead of using SwiftUI scenes (`MenuBarExtra` cannot show a right-click menu).
 @main
-enum VoiceBarDictateMain {
+enum VoiceBarMain {
     @MainActor
     static func main() {
         let app = NSApplication.shared

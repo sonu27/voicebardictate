@@ -21,3 +21,13 @@ jobs:
 
       - name: Test
         run: swift test
+
+      - name: Check app name and upgrade identity
+        run: |
+          BUILD_CONFIGURATION=debug ./scripts/build-app-bundle.sh
+          plist="dist/VoiceBar.app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = "dev.arai.VoiceBarDictate"
+          for key in CFBundleName CFBundleDisplayName CFBundleExecutable; do
+            test "$(plutil -extract "$key" raw "$plist")" = "VoiceBar"
+          done
+          test -x dist/VoiceBar.app/Contents/MacOS/VoiceBar

@@ -29,8 +29,16 @@ final class SettingsStore {
     /// Set when an earlier version's stored OpenAI model ID was replaced on launch.
     private(set) var migratedLegacyModelID: String?
 
+    // Finder uses the stable bundle identifier. Bare SwiftPM executables used the old process name.
+    static func preferences(bundleIdentifier: String? = Bundle.main.bundleIdentifier) -> UserDefaults {
+        if bundleIdentifier == nil, let original = UserDefaults(suiteName: "VoiceBarDictate") {
+            return original
+        }
+        return .standard
+    }
+
     init(
-        defaults: UserDefaults = .standard,
+        defaults: UserDefaults = SettingsStore.preferences(),
         keychain: KeychainService = KeychainService(),
         legacyKeychain: KeychainService = KeychainService(service: KeychainService.legacyService),
         loadsDotEnv: Bool = SettingsStore.dotEnvEnabled

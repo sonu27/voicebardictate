@@ -2,11 +2,11 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="${APP_NAME:-VoiceBarDictate}"
+APP_NAME="${APP_NAME:-VoiceBar}"
 DIST_DIR="${DIST_DIR:-${ROOT_DIR}/dist}"
 APP_DIR="${APP_DIR:-${DIST_DIR}/${APP_NAME}.app}"
 DMG_NAME="${DMG_NAME:-${APP_NAME}.dmg}"
-VOL_NAME="${VOL_NAME:-VoiceBarDictate}"
+VOL_NAME="${VOL_NAME:-${APP_NAME}}"
 
 mkdir -p "${DIST_DIR}"
 

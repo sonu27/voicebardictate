@@ -115,7 +115,7 @@ final class AudioRecorderService {
 
     private static func makeRecordingURL() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "VoiceBarDictate",
+            "VoiceBar",
             isDirectory: true
         )
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

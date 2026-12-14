@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Repository-specific instructions for coding agents working on `VoiceBarDictate`.
+Repository-specific instructions for coding agents working on `VoiceBar`.
 
 ## Project Snapshot
 - App type: native macOS menu bar app (`NSStatusItem` + SwiftUI views) built with SwiftUI + AppKit.
-- Package type: Swift Package executable target `VoiceBarDictate`.
+- Package type: Swift Package executable product `VoiceBar` (internal target `VoiceBarDictate`).
 - Minimum platform: macOS 14 (Apple On-Device needs macOS 26; gate it with `#available`).
 - Primary source folder: `Sources/VoiceBarDictate`.
 - Dark mode only. `docs/design/voicebar-dark-mockups.html` is the visual reference for the popover, overlay, and
@@ -15,7 +15,7 @@ Repository-specific instructions for coding agents working on `VoiceBarDictate`.
 
 ## Build and Run
 - Build with `swift build`.
-- Run with `swift run VoiceBarDictate` (or `swift run`).
+- Run with `swift run VoiceBar` (or `swift run`).
 - Run tests with `swift test` (Swift Testing, `Tests/VoiceBarDictateTests`). Add tests for pure logic you change.
 - Microphone capture, transcription, and paste injection are not covered by tests; verify them manually.
 

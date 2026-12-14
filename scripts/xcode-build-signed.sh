@@ -13,7 +13,7 @@ if ! xcodebuild -version >/dev/null 2>&1; then
   exit 1
 fi
 
-SCHEME="${SCHEME:-VoiceBarDictate}"
+SCHEME="${SCHEME:-VoiceBar}"
 CONFIGURATION="${CONFIGURATION:-Debug}"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$PWD/.build/XcodeDerivedData}"
 PRODUCT_BUNDLE_IDENTIFIER="${PRODUCT_BUNDLE_IDENTIFIER:-dev.arai.VoiceBarDictate}"
@@ -89,7 +89,7 @@ xcodebuild \
 
 products_dir="${DERIVED_DATA_PATH}/Build/Products/${CONFIGURATION}"
 app_path="$(find "${products_dir}" -maxdepth 1 -type d -name "*.app" | head -n 1 || true)"
-binary_path="${products_dir}/VoiceBarDictate"
+binary_path="${products_dir}/VoiceBar"
 
 if [[ -n "${app_path}" ]]; then
   sign_target="${app_path}"

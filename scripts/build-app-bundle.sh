@@ -2,15 +2,16 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="VoiceBarDictate"
+APP_NAME="VoiceBar"
 BUILD_CONFIGURATION="${BUILD_CONFIGURATION:-release}" # debug|release
 DIST_DIR="${DIST_DIR:-${ROOT_DIR}/dist}"
 APP_DIR="${APP_DIR:-${DIST_DIR}/${APP_NAME}.app}"
+# Keep the original preferences domain, Keychain service and macOS signing identity.
 PRODUCT_BUNDLE_IDENTIFIER="${PRODUCT_BUNDLE_IDENTIFIER:-dev.arai.VoiceBarDictate}"
 APP_VERSION="${APP_VERSION:-1.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
-MIC_USAGE_DESCRIPTION="${MIC_USAGE_DESCRIPTION:-VoiceBarDictate uses your microphone only while dictation is active.}"
-SPEECH_USAGE_DESCRIPTION="${SPEECH_USAGE_DESCRIPTION:-VoiceBarDictate transcribes your dictation on this Mac when Apple On-Device is selected.}"
+MIC_USAGE_DESCRIPTION="${MIC_USAGE_DESCRIPTION:-VoiceBar uses your microphone only while dictation is active.}"
+SPEECH_USAGE_DESCRIPTION="${SPEECH_USAGE_DESCRIPTION:-VoiceBar transcribes your dictation on this Mac when Apple On-Device is selected.}"
 SIGNING_MODE="${SIGNING_MODE:-adhoc}" # adhoc|selfcert|developer-id
 OPEN_APP="${OPEN_APP:-0}" # 1 to open after build
 
@@ -101,7 +102,7 @@ EOF
       exit 1
     fi
     # Notarization requires the hardened runtime; the audio-input entitlement keeps microphone access under it.
-    entitlements_path="$(mktemp -d)/VoiceBarDictate.entitlements"
+    entitlements_path="$(mktemp -d)/VoiceBar.entitlements"
     cat > "${entitlements_path}" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

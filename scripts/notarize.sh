@@ -6,7 +6,7 @@
 #   NOTARY_KEY_ID     the key ID
 #   NOTARY_ISSUER_ID  the issuer ID
 #
-# Usage: ./scripts/notarize.sh dist/VoiceBarDictate-v1.0.0.dmg
+# Usage: ./scripts/notarize.sh dist/VoiceBar-v1.0.0.dmg
 set -euo pipefail
 
 ARTIFACT="${1:-}"

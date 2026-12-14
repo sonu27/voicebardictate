@@ -99,7 +99,7 @@ jobs:
           fi
 
       - name: Build DMG
-        run: DMG_NAME="VoiceBarDictate-${RELEASE_TAG}.dmg" ./scripts/build-dmg.sh
+        run: DMG_NAME="VoiceBar-${RELEASE_TAG}.dmg" ./scripts/build-dmg.sh
 
       - name: Sign and notarize DMG
         if: env.HAS_DEVELOPER_ID == 'true'
@@ -108,7 +108,7 @@ jobs:
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
-          dmg_path="dist/VoiceBarDictate-${RELEASE_TAG}.dmg"
+          dmg_path="dist/VoiceBar-${RELEASE_TAG}.dmg"
           codesign --force --timestamp --sign "${CODE_SIGN_IDENTITY}" "${dmg_path}"
 
           export NOTARY_KEY_PATH="${RUNNER_TEMP}/notary-key.p8"
@@ -121,7 +121,7 @@ jobs:
         run: security delete-keychain "${RUNNER_TEMP}/signing.keychain-db" || true
 
       - name: Generate checksum
-        run: shasum -a 256 "dist/VoiceBarDictate-${RELEASE_TAG}.dmg" > "dist/VoiceBarDictate-${RELEASE_TAG}.sha256"
+        run: shasum -a 256 "dist/VoiceBar-${RELEASE_TAG}.dmg" > "dist/VoiceBar-${RELEASE_TAG}.sha256"
 
       - name: Create or update release and upload assets
         uses: softprops/action-gh-release@v2
@@ -132,5 +132,5 @@ jobs:
           draft: false
           prerelease: false
           files: |
-            dist/VoiceBarDictate-${{ env.RELEASE_TAG }}.dmg
-            dist/VoiceBarDictate-${{ env.RELEASE_TAG }}.sha256
+            dist/VoiceBar-${{ env.RELEASE_TAG }}.dmg
+            dist/VoiceBar-${{ env.RELEASE_TAG }}.sha256
