@@ -134,6 +134,7 @@ final class StatusItemController: NSObject {
     // MARK: Panel
 
     private func showPanel() {
+        appState.refreshKeyStatus()
         let panel = ensurePanel()
         appState.refreshPermissions()
         positionPanel(panel)

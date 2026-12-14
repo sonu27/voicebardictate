@@ -6,8 +6,6 @@ struct SettingsView: View {
     @Environment(\.closeWindow) private var dismiss
 
     @State private var draft = SettingsDraft(
-        apiKey: "",
-        geminiAPIKey: "",
         model: .gptTranscribe,
         openAIModelID: TranscriptionModel.defaultOpenAIModelID,
         apiBaseURL: SettingsStore.defaultAPIBaseURL,
@@ -18,6 +16,8 @@ struct SettingsView: View {
         hotkeyMode: .toggle
     )
     @State private var revealAPIKey = false
+    @State private var keyError: String?
+    @State private var saveError: String?
     @State private var showVocabulary = false
     @State private var reviewingWords = false
 
@@ -51,6 +51,9 @@ struct SettingsView: View {
             .formStyle(.grouped)
             .frame(height: min(580, (NSScreen.main?.visibleFrame.height ?? 720) - 120))
 
+            if let saveError {
+                Text(saveError).foregroundStyle(Theme.warningAccent)
+            }
             HStack {
                 Button("Cancel") {
                     dismiss()
@@ -60,8 +63,11 @@ struct SettingsView: View {
                 Spacer()
 
                 Button("Save") {
-                    appState.saveSettings(draft)
-                    dismiss()
+                    if appState.saveSettings(draft) {
+                        dismiss()
+                    } else {
+                        saveError = appState.errorMessage
+                    }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!appState.canChangeModel && draft.model != appState.model)
@@ -76,7 +82,10 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onAppear {
             revealAPIKey = false
+            saveError = nil
+            keyError = nil
             draft = appState.currentSettings
+            loadSelectedKey()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             appState.refreshPermissions()
@@ -85,13 +94,20 @@ struct SettingsView: View {
 
     private var transcriptionSection: some View {
         Section {
-            Picker("Engine", selection: $draft.model) {
+            Picker("Engine", selection: Binding(
+                get: { draft.model },
+                set: { model in
+                    draft.model = model
+                    revealAPIKey = false
+                    keyError = nil
+                    loadSelectedKey()
+                }
+            )) {
                 ForEach(TranscriptionModel.allCases, id: \.self) { model in
                     Text(model.displayName).tag(model)
                 }
             }
             .disabled(!appState.canChangeModel)
-            .onChange(of: draft.model) { revealAPIKey = false }
         } header: {
             Text("Transcription")
         } footer: {
@@ -104,22 +120,38 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
-    private func keyFields(_ key: Binding<String>, placeholder: String, fromEnvironment: Bool) -> some View {
-        Group {
-            if revealAPIKey {
-                TextField("API Key", text: key, prompt: Text(placeholder))
-            } else {
-                SecureField("API Key", text: key, prompt: Text(placeholder))
+    private func keyFields(_ model: TranscriptionModel, placeholder: String, fromEnvironment: Bool) -> some View {
+        if let keyError {
+            Text(keyError).foregroundStyle(Theme.warningAccent)
+            Button("Retry Keychain access") { loadSelectedKey() }
+        } else if let key = Binding($draft.apiKeys[model]) {
+            Group {
+                if revealAPIKey {
+                    TextField("API Key", text: key, prompt: Text(placeholder))
+                } else {
+                    SecureField("API Key", text: key, prompt: Text(placeholder))
+                }
             }
-        }
-        .disabled(fromEnvironment)
+            .disabled(fromEnvironment)
 
-        Toggle("Show API key", isOn: $revealAPIKey)
+            Toggle("Show API key", isOn: $revealAPIKey)
+        }
+    }
+
+    private func loadSelectedKey() {
+        let model = draft.model
+        guard model != .appleOnDevice, draft.apiKeys[model] == nil else { return }
+        do {
+            draft.apiKeys[model] = try appState.apiKeyForSettings(model)
+            keyError = nil
+        } catch {
+            keyError = error.localizedDescription
+        }
     }
 
     private var geminiSection: some View {
         Section {
-            keyFields($draft.geminiAPIKey, placeholder: "Gemini API key", fromEnvironment: appState.isUsingDotEnvGeminiKey)
+            keyFields(.gemini, placeholder: "Gemini API key", fromEnvironment: appState.isUsingDotEnvGeminiKey)
             Link("Get a Gemini API key", destination: URL(string: "https://aistudio.google.com/apikey")!)
             Toggle("Smart transcription", isOn: $draft.geminiPreferences.smart)
         } header: {
@@ -217,7 +249,7 @@ struct SettingsView: View {
 
     private var openAISection: some View {
         Section {
-            keyFields($draft.apiKey, placeholder: "sk-...", fromEnvironment: appState.isUsingDotEnvAPIKey)
+            keyFields(.gptTranscribe, placeholder: "sk-...", fromEnvironment: appState.isUsingDotEnvAPIKey)
 
             TextField("Model", text: $draft.openAIModelID, prompt: Text(TranscriptionModel.defaultOpenAIModelID))
 

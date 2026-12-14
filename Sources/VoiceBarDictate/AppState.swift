@@ -35,8 +35,7 @@ enum MenuBarIconState: Equatable {
 
 /// Editable settings, saved together from the Settings window.
 struct SettingsDraft: Equatable {
-    var apiKey: String
-    var geminiAPIKey: String
+    var apiKeys: [TranscriptionModel: String] = [:]
     var geminiPreferences = GeminiPreferences()
     var learnVocabulary = false
     var vocabularyEdits: [VocabularyLibrary.Edit] = []
@@ -76,8 +75,7 @@ final class AppState {
     private(set) var isMicrophoneDenied = false
     private(set) var infoMessage: String?
 
-    private(set) var apiKey: String
-    private(set) var geminiAPIKey: String
+    private var isAPIKeyMissing = false
     private(set) var geminiPreferences: GeminiPreferences
     private(set) var vocabularyLibrary: VocabularyLibrary
     private var lastGeminiContext: GeminiVocabulary?
@@ -103,12 +101,12 @@ final class AppState {
         settingsStore.isUsingDotEnvGeminiKey
     }
 
-    private var isAPIKeyMissing: Bool {
-        switch model {
-        case .gptTranscribe: return apiKey.isEmpty
-        case .gemini: return geminiAPIKey.isEmpty
-        case .appleOnDevice: return false
-        }
+    func refreshKeyStatus() {
+        isAPIKeyMissing = !settingsStore.hasAPIKey(for: model)
+    }
+
+    func apiKeyForSettings(_ model: TranscriptionModel) throws -> String {
+        try settingsStore.apiKey(for: model)
     }
 
     var canConfigureLaunchAtLogin: Bool {
@@ -117,8 +115,6 @@ final class AppState {
 
     var currentSettings: SettingsDraft {
         SettingsDraft(
-            apiKey: apiKey,
-            geminiAPIKey: geminiAPIKey,
             geminiPreferences: geminiPreferences,
             learnVocabulary: vocabularyLibrary.enabled,
             model: model,
@@ -193,7 +189,7 @@ final class AppState {
 
     private enum ActiveRecording {
         /// Audio is written to a file and uploaded after recording stops.
-        case openAI
+        case openAI(apiKey: String)
         /// Audio streams into a live session; `startTask` attaches the session to the recorder.
         case live(any LiveTranscriptionSession, startTask: Task<Void, Error>?)
     }
@@ -204,8 +200,6 @@ final class AppState {
             inspectorExpanded: settingsStore.contextInspectorExpanded,
             onExpansionChange: { settingsStore.contextInspectorExpanded = $0 }
         ))
-        self.apiKey = settingsStore.loadAPIKey().trimmingCharacters(in: .whitespacesAndNewlines)
-        self.geminiAPIKey = settingsStore.loadGeminiAPIKey().trimmingCharacters(in: .whitespacesAndNewlines)
         self.geminiPreferences = settingsStore.geminiPreferences
         self.vocabularyLibrary = settingsStore.vocabularyLibrary
         self.model = settingsStore.model
@@ -307,23 +301,13 @@ final class AppState {
         Task { await insert(text) }
     }
 
-    func saveSettings(_ draft: SettingsDraft) {
-        let trimmedKey = draft.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        let geminiKey = draft.geminiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    @discardableResult
+    func saveSettings(_ draft: SettingsDraft) -> Bool {
         do {
-            if trimmedKey != apiKey, !isUsingDotEnvAPIKey {
-                try settingsStore.saveAPIKey(trimmedKey)
-                apiKey = trimmedKey
-                clearError()
-            }
-            if geminiKey != geminiAPIKey, !isUsingDotEnvGeminiKey {
-                try settingsStore.saveGeminiAPIKey(geminiKey)
-                geminiAPIKey = geminiKey
-                clearError()
-            }
+            try settingsStore.saveAPIKeys(draft.apiKeys)
         } catch {
             setError(error.localizedDescription)
-            return
+            return false
         }
 
         let previousModel = model
@@ -376,6 +360,8 @@ final class AppState {
         if draft.startAtLogin != launchAtLogin {
             setLaunchAtLogin(draft.startAtLogin)
         }
+        refreshKeyStatus()
+        return true
     }
 
     /// Stops the global shortcut from firing while the Settings window records a new one.
@@ -592,7 +578,15 @@ final class AppState {
     private func performStart(generation: Int) async {
         let selectedModel = model
         let language = language.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isAPIKeyMissing else {
+        let key: String
+        do {
+            key = try settingsStore.apiKey(for: selectedModel)
+        } catch {
+            failStart(error.localizedDescription)
+            return
+        }
+        guard isCurrentStart(generation) else { return }
+        guard selectedModel == .appleOnDevice || !key.isEmpty else {
             failStart("Add your \(selectedModel.shortName) API key in Settings before recording.")
             return
         }
@@ -609,9 +603,9 @@ final class AppState {
             switch selectedModel {
             case .gptTranscribe:
                 _ = try recorderService.startRecording(writesFile: true)
-                activeRecording = .openAI
+                activeRecording = .openAI(apiKey: key)
             case .gemini:
-                activeRecording = try startGeminiRecording(language: language)
+                activeRecording = try startGeminiRecording(apiKey: key, language: language)
             case .appleOnDevice:
                 guard #available(macOS 26.0, *) else { throw AppleTranscriptionError.unavailable }
                 guard let recording = try await startAppleRecording(language: language, generation: generation) else {
@@ -657,13 +651,13 @@ final class AppState {
         liveText = ""
     }
 
-    private func startGeminiRecording(language: String) throws -> ActiveRecording {
+    private func startGeminiRecording(apiKey: String, language: String) throws -> ActiveRecording {
         let preferences = geminiPreferences
         let hints = vocabularyLibrary.hints
         let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
         lastGeminiContext = nil
         let sink = try recorderService.startRecording(writesFile: false, buffersUntilHandlerAttached: true)
-        let session = GeminiLiveTranscription(apiKey: geminiAPIKey, language: language)
+        let session = GeminiLiveTranscription(apiKey: apiKey, language: language)
         do {
             let handler = try session.start(
                 inputFormat: sink.inputFormat,
@@ -750,13 +744,12 @@ final class AppState {
 
         let task: Task<String, Error>
         switch recording {
-        case .openAI:
+        case .openAI(let apiKey):
             guard let audioFileURL else {
                 failTranscription("No audio was recorded.")
                 return
             }
             let client = transcriptionClient
-            let apiKey = apiKey
             let baseURL = apiBaseURL
             let modelID = openAIModelID
             let prompt = prompt

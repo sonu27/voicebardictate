@@ -1,8 +1,15 @@
 import Foundation
 import Security
 
-struct KeychainService {
-    /// Matches the app bundle identifier.
+protocol KeychainAccess {
+    func contains(account: String) -> Bool
+    func read(account: String) throws -> String?
+    func save(_ value: String, account: String) throws
+    func delete(account: String) throws
+}
+
+struct KeychainService: KeychainAccess {
+    /// Keep the original service and bundle identifier across app renames.
     static let defaultService = "dev.arai.VoiceBarDictate"
     /// Placeholder service name used by earlier builds; items are migrated from it on first read.
     static let legacyService = "com.codex.voicebardictate"
@@ -13,18 +20,27 @@ struct KeychainService {
         self.service = service
     }
 
-    func save(_ value: String, account: String) throws {
-        let data = Data(value.utf8)
-        let baseQuery: [String: Any] = [
+    private func query(for account: String) -> [String: Any] {
+        [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
+    }
 
-        let deleteStatus = SecItemDelete(baseQuery as CFDictionary)
-        guard deleteStatus == errSecSuccess || deleteStatus == errSecItemNotFound else {
-            throw KeychainError.deleteFailed(deleteStatus)
-        }
+    // The menu needs only an existence check. Never request password data for a status badge.
+    func contains(account: String) -> Bool {
+        SecItemCopyMatching(query(for: account) as CFDictionary, nil) != errSecItemNotFound
+    }
+
+    func save(_ value: String, account: String) throws {
+        let data = Data(value.utf8)
+        let baseQuery = query(for: account)
+        // Keep the item's access controls and the previous key if an update fails.
+        let update = [kSecValueData as String: data]
+        let status = SecItemUpdate(baseQuery as CFDictionary, update as CFDictionary)
+        if status == errSecSuccess { return }
+        guard status == errSecItemNotFound else { throw KeychainError.saveFailed(status) }
 
         var addQuery = baseQuery
         addQuery[kSecValueData as String] = data
@@ -34,38 +50,28 @@ struct KeychainService {
         }
     }
 
-    func read(account: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
+    func read(account: String) throws -> String? {
+        var query = query(for: account)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
 
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess else {
-            return nil
-        }
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw KeychainError.readFailed(status) }
 
         guard
             let data = item as? Data,
             let value = String(data: data, encoding: .utf8)
         else {
-            return nil
+            throw KeychainError.readFailed(errSecDecode)
         }
 
         return value
     }
 
     func delete(account: String) throws {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
-        let status = SecItemDelete(query as CFDictionary)
+        let status = SecItemDelete(query(for: account) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainError.deleteFailed(status)
         }
@@ -73,11 +79,14 @@ struct KeychainService {
 }
 
 enum KeychainError: LocalizedError {
+    case readFailed(OSStatus)
     case saveFailed(OSStatus)
     case deleteFailed(OSStatus)
 
     var errorDescription: String? {
         switch self {
+        case .readFailed(let status):
+            return "Couldn’t read the saved API key. Allow Keychain access and try again (OSStatus \(status))."
         case .saveFailed(let status):
             return "Could not save API key to Keychain (OSStatus \(status))."
         case .deleteFailed(let status):

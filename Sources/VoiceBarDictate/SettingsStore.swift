@@ -19,8 +19,8 @@ final class SettingsStore {
     static let defaultAPIBaseURL = "https://api.openai.com"
 
     private let defaults: UserDefaults
-    private let keychain: KeychainService
-    private let legacyKeychain: KeychainService
+    private let keychain: any KeychainAccess
+    private let legacyKeychain: any KeychainAccess
     private let apiKeyAccount = "openai.api.key"
     private let geminiKeyAccount = "gemini.api.key"
     private let dotEnvAPIKey: String?
@@ -39,8 +39,8 @@ final class SettingsStore {
 
     init(
         defaults: UserDefaults = SettingsStore.preferences(),
-        keychain: KeychainService = KeychainService(),
-        legacyKeychain: KeychainService = KeychainService(service: KeychainService.legacyService),
+        keychain: any KeychainAccess = KeychainService(),
+        legacyKeychain: any KeychainAccess = KeychainService(service: KeychainService.legacyService),
         loadsDotEnv: Bool = SettingsStore.dotEnvEnabled
     ) {
         self.defaults = defaults
@@ -185,42 +185,59 @@ final class SettingsStore {
         dotEnvGeminiKey != nil
     }
 
-    func loadGeminiAPIKey() -> String {
-        dotEnvGeminiKey ?? keychain.read(account: geminiKeyAccount) ?? ""
-    }
+    // Only cache successful reads. A cancelled authorisation must be retryable.
+    private var loadedKeys: [TranscriptionModel: String] = [:]
 
-    func saveGeminiAPIKey(_ key: String) throws {
-        guard dotEnvGeminiKey == nil else { return }
-        try persistKey(key, account: geminiKeyAccount)
-    }
-
-    func loadAPIKey() -> String {
-        if let dotEnvAPIKey {
-            return dotEnvAPIKey
+    func hasAPIKey(for model: TranscriptionModel) -> Bool {
+        if let value = loadedKeys[model] { return !value.isEmpty }
+        switch model {
+        case .appleOnDevice: return true
+        case .gemini: return isUsingDotEnvGeminiKey || keychain.contains(account: geminiKeyAccount)
+        case .gptTranscribe:
+            return isUsingDotEnvAPIKey || keychain.contains(account: apiKeyAccount)
+                || legacyKeychain.contains(account: apiKeyAccount)
         }
-        if let key = keychain.read(account: apiKeyAccount) {
-            return key
-        }
-        return migrateLegacyAPIKey() ?? ""
     }
 
-    func saveAPIKey(_ apiKey: String) throws {
-        guard dotEnvAPIKey == nil else { return }
-        try persistKey(apiKey, account: apiKeyAccount)
+    func apiKey(for model: TranscriptionModel) throws -> String {
+        if let value = loadedKeys[model] { return value }
+        let value: String?
+        switch model {
+        case .appleOnDevice: return ""
+        case .gemini:
+            value = try dotEnvGeminiKey ?? keychain.read(account: geminiKeyAccount)
+        case .gptTranscribe:
+            value = try dotEnvAPIKey ?? keychain.read(account: apiKeyAccount) ?? migrateLegacyAPIKey()
+        }
+        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        loadedKeys[model] = trimmed
+        return trimmed
     }
 
-    private func persistKey(_ key: String, account: String) throws {
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            try keychain.delete(account: account)
-            return
+    /// A missing draft entry means the field was never opened or access was denied.
+    /// Only an explicitly cleared, previously loaded field can remove an item.
+    func saveAPIKeys(_ edits: [TranscriptionModel: String]) throws {
+        for (model, value) in edits {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let original = loadedKeys[model], original != trimmed else { continue }
+            let account: String
+            switch model {
+            case .gemini where !isUsingDotEnvGeminiKey: account = geminiKeyAccount
+            case .gptTranscribe where !isUsingDotEnvAPIKey: account = apiKeyAccount
+            default: continue
+            }
+            if trimmed.isEmpty {
+                try keychain.delete(account: account)
+            } else {
+                try keychain.save(trimmed, account: account)
+            }
+            loadedKeys[model] = trimmed
         }
-        try keychain.save(trimmed, account: account)
     }
 
     /// Moves a key saved under the old placeholder Keychain service to the current one.
-    private func migrateLegacyAPIKey() -> String? {
-        guard let legacyKey = legacyKeychain.read(account: apiKeyAccount) else {
+    private func migrateLegacyAPIKey() throws -> String? {
+        guard let legacyKey = try legacyKeychain.read(account: apiKeyAccount) else {
             return nil
         }
         do {
