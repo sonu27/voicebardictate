@@ -8,25 +8,25 @@ struct DictationContext {
     private var expired: Bool { Task.isCancelled || ContinuousClock.now >= deadline }
 
     @MainActor
-    static func vocabulary(for preferences: GeminiPreferences, pid: pid_t?) async -> GeminiVocabulary {
+    static func vocabulary(for preferences: GeminiPreferences, pid: pid_t?, hints: VocabularyHints = .init()) async -> GeminiVocabulary {
         guard preferences.useField || preferences.useWindow,
               let pid, pid != ProcessInfo.processInfo.processIdentifier,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-              AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return preferences.vocabulary() }
+              AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return preferences.vocabulary(hints: hints) }
 
-        let terms = await read(pid: pid, preferences: preferences)
+        let terms = await read(pid: pid, preferences: preferences, hints: hints)
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-              !IsSecureEventInputEnabled() else { return preferences.vocabulary() }
+              !IsSecureEventInputEnabled() else { return preferences.vocabulary(hints: hints) }
         return terms
     }
 
     // Keep synchronous cross-process AX calls off the main actor and the audio thread.
-    private static func read(pid: pid_t, preferences: GeminiPreferences) async -> GeminiVocabulary {
+    private static func read(pid: pid_t, preferences: GeminiPreferences, hints: VocabularyHints) async -> GeminiVocabulary {
         let reader = DictationContext()
         let app = AXUIElementCreateApplication(pid)
         guard let focus = reader.element(app, kAXFocusedUIElementAttribute),
               let role = reader.attribute(focus, kAXRoleAttribute) as? String,
-              !reader.isProtected(focus, role: role) else { return preferences.vocabulary() }
+              !reader.isProtected(focus, role: role) else { return preferences.vocabulary(hints: hints) }
 
         var field = ""
         if preferences.useField, [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role) {
@@ -38,7 +38,7 @@ struct DictationContext {
            let bounds = reader.frame(window) {
             labels = reader.visibleLabels(window: window, bounds: bounds, excluding: focus)
         }
-        return preferences.vocabulary(field: field, window: labels)
+        return preferences.vocabulary(field: field, window: labels, hints: hints)
     }
 
     private func attribute(_ item: AXUIElement, _ name: String) -> CFTypeRef? {

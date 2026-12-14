@@ -150,6 +150,25 @@ swift run
    if macOS does not allow key capture yet.
 8. To run at login, open Settings and enable **Start at login**.
 
+## Vocabulary learning
+
+Turn on **Settings → Vocabulary learning → Learn from dictations** and click **Save**. This is off by default.
+VoiceBar looks for distinctive spellings in completed dictations from any engine. It counts a word once per
+dictation. A matching text box or window term from the same Gemini session gives the word extra weight.
+VoiceBar uses the existing context snapshot and does not monitor edits after pasting.
+
+Under **Review words…**, search the **Suggested** list and approve spellings for **Learned**. The menu
+beside each word lets you edit, delete or ignore it. Deleted words can return. **Ignored** words are excluded
+from future suggestions and automatic context until you unignore them. An explicit personal dictionary entry
+still wins. Click **Done**, then **Save** in Settings.
+
+Learning stores words, counts, and review choices in local preferences, with up to 500 pending suggestions.
+These may include private names. It does not store full transcripts or audio in the library. Only approved
+learned spellings are added to future Gemini requests, including words learned from other engines. The personal
+dictionary and enabled automatic sources can independently send the same word. Turning off learning pauses
+collection and use of learned spellings. **Clear vocabulary…** removes the library, including exclusions,
+and keeps your personal dictionary.
+
 ## Gemini vocabulary and Smart transcription
 
 Select **Gemini Transcribe Live 1** in Settings. These options affect Gemini only.
@@ -157,11 +176,11 @@ Select **Gemini Transcribe Live 1** in Settings. These options affect Gemini onl
 - **Personal dictionary** saves preferred spellings on this Mac. Separate words or phrases with commas or new lines. VoiceBar sends these terms to Google on each Gemini dictation. Leave the dictionary empty to send none.
 - **Use text near the cursor** looks for names, acronyms and technical identifiers in the focused text field.
 - **Use visible text in the active window** considers accessible static text such as conversation messages. It skips editable fields. Both automatic sources start off and apply across apps when enabled.
-- **Context** in the recording overlay shows the terms sent to Gemini at the start of this dictation. Each term appears under the first source that added it (dictionary, text box or window). VoiceBar remembers whether you left the list open or closed, even after you quit. Opening it does not scan the screen again.
+- **Context** in the recording overlay shows the terms sent to Gemini at the start of this dictation. Each term appears under the first source that added it (dictionary, learned words, text box or window). VoiceBar remembers whether you left the list open or closed, even after you quit. Opening it does not scan the screen again.
 - **Review last vocabulary** shows the terms sent with the last Gemini session. This list stays in memory and resets on the next Gemini dictation, a vocabulary settings change or app exit.
 - **Smart transcription** lets Gemini clean up fillers and apply spoken corrections to the current dictation. The live preview can differ from the final paste. Existing documents are never supplied as editing input.
 
-VoiceBar uses macOS Accessibility once at the start of dictation. It takes no screenshots. Automatic hints are limited to 80 terms within Google's 1,000-term total. Dictionary entries take priority, followed by the text field and then the window. VoiceBar skips recognised password fields and filters likely sensitive tokens, but extracted names and identifiers can still be confidential. Leave automatic sources off for sensitive work. Apps that provide limited Accessibility data may contribute few or no terms. The dictionary is saved in local preferences, so keep secrets out of it.
+VoiceBar uses macOS Accessibility once at the start of dictation. It takes no screenshots. Automatic hints are limited to 80 terms within Google's 1,000-term total. Personal entries take priority, followed by approved learned spellings, the text field and then the window. VoiceBar skips recognised password fields and filters likely sensitive tokens, but extracted names and identifiers can still be confidential. Leave automatic sources and learning off for sensitive work. The dictionary is saved in local preferences, so keep secrets out of it.
 
 ## Upgrading
 

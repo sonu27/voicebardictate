@@ -90,6 +90,7 @@ struct MenuBarView: View {
         if appState.model == .gemini {
             let settings = appState.geminiPreferences
             let usesTerms = settings.useField || settings.useWindow || !settings.dictionary.isEmpty
+                || appState.vocabularyLibrary.usesLearnedWords
             Label(usesTerms ? "Audio and vocabulary go to Google" : "Audio streams to Google · Gemini Live",
                   systemImage: "icloud.and.arrow.up")
                 .font(.system(size: 11))

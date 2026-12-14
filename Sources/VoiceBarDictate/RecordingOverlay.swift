@@ -452,6 +452,7 @@ private struct ContextInspector: View {
     private func sources(_ vocabulary: GeminiVocabulary) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             source("Dictionary", vocabulary.dictionary)
+            if !vocabulary.learned.isEmpty { source("Learned", vocabulary.learned) }
             source("Text box", vocabulary.field)
             source("Window", vocabulary.window)
         }

@@ -21,6 +21,7 @@ enum DebugSnapshots {
         let keys = ListeningHints(releaseToInsert: false, capturesKeys: true)
         let context = GeminiVocabulary(
             dictionary: ["Pedregal", "gRPC", "DoorDash"],
+            learned: ["SwiftUI", "AppKit"],
             field: ["PostgreSQL", "GetItemPage"],
             window: ["Richard", "Kubernetes", "Snowflake"]
         )
@@ -94,6 +95,18 @@ enum DebugSnapshots {
                 try? await Task.sleep(for: .milliseconds(300))
                 write(hosting, name: name, in: directory)
             }
+
+            var library = VocabularyLibrary(enabled: true)
+            for _ in 0..<3 {
+                library.observe(transcript: "PostgreSQL and Snowflake", context: context, personal: [])
+            }
+            library.observe(transcript: "PostgreSQL, SwiftUI and AppKit", context: nil, personal: [])
+            let review = VocabularyReview(library: library, edits: .constant([]), enabled: true)
+            let sheet = NSHostingView(rootView: review.background(Theme.popoverBackground))
+            window.contentView = sheet
+            window.setContentSize(sheet.fittingSize)
+            try? await Task.sleep(for: .milliseconds(300))
+            write(sheet, name: "vocabulary-review", in: directory)
         }
     }
 

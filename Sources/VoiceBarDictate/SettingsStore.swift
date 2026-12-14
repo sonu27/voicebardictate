@@ -6,6 +6,7 @@ final class SettingsStore {
         static let model = "settings.model"
         static let openAIModelID = "settings.openAIModelID"
         static let geminiPreferences = "settings.geminiPreferences"
+        static let vocabularyLibrary = "settings.vocabularyLibrary"
         static let language = "settings.language"
         static let prompt = "settings.prompt"
         static let startAtLogin = "settings.startAtLogin"
@@ -82,6 +83,15 @@ final class SettingsStore {
         set {
             defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: DefaultsKey.openAIModelID)
         }
+    }
+
+    var vocabularyLibrary: VocabularyLibrary {
+        get {
+            guard let data = defaults.data(forKey: DefaultsKey.vocabularyLibrary),
+                  let library = try? JSONDecoder().decode(VocabularyLibrary.self, from: data) else { return .init() }
+            return library
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: DefaultsKey.vocabularyLibrary) }
     }
 
     var geminiPreferences: GeminiPreferences {

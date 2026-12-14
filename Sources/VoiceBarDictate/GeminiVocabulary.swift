@@ -4,10 +4,11 @@ import Foundation
 /// and empty when it contributed no additional terms.
 struct GeminiVocabulary: Equatable, Sendable {
     var dictionary: [String] = []
+    var learned: [String] = []
     var field: [String]?
     var window: [String]?
 
-    var terms: [String] { dictionary + (field ?? []) + (window ?? []) }
+    var terms: [String] { dictionary + learned + (field ?? []) + (window ?? []) }
 }
 
 /// Only user-entered settings are persisted. Context is rebuilt once per Gemini session.
@@ -26,24 +27,29 @@ struct GeminiPreferences: Codable, Equatable, Sendable {
         }
     }
 
-    func vocabulary(field: String = "", window: [String] = []) -> GeminiVocabulary {
+    func vocabulary(field: String = "", window: [String] = [], hints: VocabularyHints = .init()) -> GeminiVocabulary {
         let personal = Array(personalTerms.prefix(1_000))
         var seen = Set(personal.map { $0.lowercased() })
-        let limit = min(1_000, personal.count + 80)
+        var vocabulary = GeminiVocabulary(dictionary: personal)
+        for word in hints.approved {
+            guard seen.count < 1_000 else { break }
+            if seen.insert(word.lowercased()).inserted { vocabulary.learned.append(word) }
+        }
+        let limit = min(1_000, seen.count + 80)
 
         func collect(_ texts: [String]) -> [String] {
             var added: [String] = []
             for text in texts {
                 guard seen.count < limit else { break }
                 for term in VocabularyExtractor.terms(in: text) {
-                    if seen.insert(term.lowercased()).inserted { added.append(term) }
+                    let key = term.lowercased()
+                    if !hints.ignored.contains(key), seen.insert(key).inserted { added.append(term) }
                     if seen.count == limit { return added }
                 }
             }
             return added
         }
 
-        var vocabulary = GeminiVocabulary(dictionary: personal)
         if useField { vocabulary.field = collect([field]) }
         if useWindow { vocabulary.window = collect(window) }
         return vocabulary
@@ -64,7 +70,7 @@ enum VocabularyExtractor {
     )
     private static let edge = CharacterSet.punctuationCharacters.subtracting(CharacterSet(charactersIn: "@/_-"))
 
-    static func terms(in text: String) -> [String] {
+    static func terms(in text: String, matching known: Set<String> = []) -> [String] {
         var result: [String] = []
         for line in text.split(whereSeparator: \.isNewline) {
             let string = String(line)
@@ -74,7 +80,7 @@ enum VocabularyExtractor {
                 guard (3...32).contains(word.count), word.first?.isLetter == true, word.last?.isLetter == true,
                       word.allSatisfy({ $0.isLetter || $0 == "_" || $0 == "-" }),
                       !ignored.contains(word.lowercased()),
-                      word.contains(where: \.isUppercase) || word.contains("_"),
+                      word.contains(where: \.isUppercase) || word.contains("_") || known.contains(word.lowercased()),
                       !word.lowercased().hasPrefix("sk-"), !word.hasPrefix("ghp_"),
                       !word.hasPrefix("AIza"), !word.hasPrefix("xox") else { continue }
                 result.append(word)

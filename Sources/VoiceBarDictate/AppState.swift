@@ -38,6 +38,8 @@ struct SettingsDraft: Equatable {
     var apiKey: String
     var geminiAPIKey: String
     var geminiPreferences = GeminiPreferences()
+    var learnVocabulary = false
+    var vocabularyEdits: [VocabularyLibrary.Edit] = []
     var model: TranscriptionModel
     var openAIModelID: String
     var apiBaseURL: String
@@ -77,7 +79,9 @@ final class AppState {
     private(set) var apiKey: String
     private(set) var geminiAPIKey: String
     private(set) var geminiPreferences: GeminiPreferences
-    private(set) var lastGeminiVocabulary: [String]?
+    private(set) var vocabularyLibrary: VocabularyLibrary
+    private var lastGeminiContext: GeminiVocabulary?
+    var lastGeminiVocabulary: [String]? { lastGeminiContext?.terms }
     private(set) var model: TranscriptionModel
     private(set) var openAIModelID: String
     private(set) var apiBaseURL: String
@@ -116,6 +120,7 @@ final class AppState {
             apiKey: apiKey,
             geminiAPIKey: geminiAPIKey,
             geminiPreferences: geminiPreferences,
+            learnVocabulary: vocabularyLibrary.enabled,
             model: model,
             openAIModelID: openAIModelID,
             apiBaseURL: apiBaseURL,
@@ -202,6 +207,7 @@ final class AppState {
         self.apiKey = settingsStore.loadAPIKey().trimmingCharacters(in: .whitespacesAndNewlines)
         self.geminiAPIKey = settingsStore.loadGeminiAPIKey().trimmingCharacters(in: .whitespacesAndNewlines)
         self.geminiPreferences = settingsStore.geminiPreferences
+        self.vocabularyLibrary = settingsStore.vocabularyLibrary
         self.model = settingsStore.model
         self.openAIModelID = settingsStore.openAIModelID
         self.apiBaseURL = settingsStore.apiBaseURL
@@ -325,7 +331,14 @@ final class AppState {
         if draft.geminiPreferences != geminiPreferences {
             settingsStore.geminiPreferences = draft.geminiPreferences
             geminiPreferences = settingsStore.geminiPreferences
-            lastGeminiVocabulary = nil
+            lastGeminiContext = nil
+        }
+        if draft.learnVocabulary != vocabularyLibrary.enabled || !draft.vocabularyEdits.isEmpty {
+            var updated = vocabularyLibrary.applying(draft.vocabularyEdits)
+            updated.enabled = draft.learnVocabulary
+            vocabularyLibrary = updated
+            settingsStore.vocabularyLibrary = updated
+            lastGeminiContext = nil
         }
 
         if canChangeModel, draft.model != model {
@@ -646,18 +659,19 @@ final class AppState {
 
     private func startGeminiRecording(language: String) throws -> ActiveRecording {
         let preferences = geminiPreferences
+        let hints = vocabularyLibrary.hints
         let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        lastGeminiVocabulary = nil
+        lastGeminiContext = nil
         let sink = try recorderService.startRecording(writesFile: false, buffersUntilHandlerAttached: true)
         let session = GeminiLiveTranscription(apiKey: geminiAPIKey, language: language)
         do {
             let handler = try session.start(
                 inputFormat: sink.inputFormat,
                 smart: preferences.smart,
-                vocabulary: { await DictationContext.vocabulary(for: preferences, pid: pid) },
+                vocabulary: { await DictationContext.vocabulary(for: preferences, pid: pid, hints: hints) },
                 onVocabularySent: { [weak self, generation = startGeneration] context in
                     guard let self, startGeneration == generation, isRecording || isTranscribing else { return }
-                    lastGeminiVocabulary = context.terms
+                    lastGeminiContext = context
                     recordingOverlay.showSentVocabulary(context)
                 },
                 onUpdate: { [weak self] in self?.updateLiveText($0) },
@@ -790,6 +804,14 @@ final class AppState {
 
         lastTranscript = normalizedText
         lastTranscriptDate = Date()
+        if vocabularyLibrary.enabled {
+            vocabularyLibrary.observe(
+                transcript: normalizedText,
+                context: model == .gemini ? lastGeminiContext : nil,
+                personal: geminiPreferences.personalTerms
+            )
+            settingsStore.vocabularyLibrary = vocabularyLibrary
+        }
         await insert(normalizedText)
     }
 

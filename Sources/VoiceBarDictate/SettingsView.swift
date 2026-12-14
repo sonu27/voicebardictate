@@ -19,6 +19,19 @@ struct SettingsView: View {
     )
     @State private var revealAPIKey = false
     @State private var showVocabulary = false
+    @State private var reviewingWords = false
+
+    private var library: VocabularyLibrary {
+        appState.vocabularyLibrary.applying(draft.vocabularyEdits)
+    }
+
+    private var dictionaryCount: Int {
+        let personal = draft.geminiPreferences.personalTerms
+        guard draft.learnVocabulary else { return personal.count }
+        return Set(personal.map { $0.lowercased() }).union(
+            library.entries.values.filter { $0.status == .learned }.map(\.id)
+        ).count
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,6 +43,7 @@ struct SettingsView: View {
                     geminiSection
                     vocabularySection
                 }
+                learningSection
                 languageSection
                 shortcutSection
                 launchSection
@@ -51,7 +65,9 @@ struct SettingsView: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!appState.canChangeModel && draft.model != appState.model)
-                .disabled(draft.geminiPreferences.personalTerms.count > 1_000)
+                .disabled(dictionaryCount > 1_000)
+                .disabled(!appState.canChangeModel && (!draft.vocabularyEdits.isEmpty
+                    || draft.learnVocabulary != appState.vocabularyLibrary.enabled))
             }
             .padding([.horizontal, .bottom], 20)
             .padding(.top, 4)
@@ -119,7 +135,7 @@ struct SettingsView: View {
     }
 
     private var vocabularySection: some View {
-        let count = draft.geminiPreferences.personalTerms.count
+        let count = dictionaryCount
         return Section {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -137,7 +153,7 @@ struct SettingsView: View {
                     .frame(height: 76)
                     .background(.black.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
                     .accessibilityLabel("Personal dictionary")
-                footnote("Separate names or phrases with commas or new lines. Try PostgreSQL, gRPC, VoiceBar.")
+                footnote("Separate names or phrases with commas or new lines. The limit includes approved words.")
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Automatic context")
@@ -168,6 +184,33 @@ struct SettingsView: View {
             } else {
                 footnote("Your dictionary is saved on this Mac. You can review the last terms sent here after dictating.")
             }
+        }
+        .disabled(!appState.canChangeModel)
+    }
+
+    private var learningSection: some View {
+        Section {
+            Toggle("Learn from dictations", isOn: $draft.learnVocabulary)
+            if draft.learnVocabulary || !appState.vocabularyLibrary.entries.isEmpty {
+                LabeledContent("Vocabulary") {
+                    Button("Review words…") { reviewingWords = true }
+                        .sheet(isPresented: $reviewingWords) {
+                            VocabularyReview(
+                                library: appState.vocabularyLibrary, edits: $draft.vocabularyEdits,
+                                enabled: draft.learnVocabulary
+                            )
+                        }
+                }
+            }
+            if dictionaryCount > 1_000 {
+                Text("Remove \(dictionaryCount - 1_000) words to fit Gemini’s 1,000-term limit.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.warningAccent)
+            }
+        } header: {
+            Text("Vocabulary learning")
+        } footer: {
+            footnote("Save words and counts on this Mac from all three engines. Gemini receives approved spellings while learning is on. Turn it off to pause collection and sharing of learned words. Automatic context works separately.")
         }
         .disabled(!appState.canChangeModel)
     }
