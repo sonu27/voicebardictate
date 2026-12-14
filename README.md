@@ -1,193 +1,144 @@
-# VoiceBarDictate (Native macOS Menu Bar Dictation)
+<p align="center">
+  <img src="docs/images/app-icon.png" width="96" alt="">
+</p>
 
-Native SwiftUI/AppKit menu bar app for dictation using OpenAI, Gemini Transcribe Live 1, or Apple On-Device.
+<h1 align="center">VoiceBar</h1>
 
-## Features
+<p align="center">
+  <strong>Dictation from your Mac’s menu bar.</strong><br>
+  Press <kbd>⌃ Control</kbd> + <kbd>⌥ Option</kbd> + <kbd>Space</kbd> and speak.<br>
+  Press again to paste the finished text where you’re typing.
+</p>
 
-- Menu bar app. Click the icon for the dictation panel: start or stop dictation, switch engines, and copy or paste the last transcript again. Right-click it for Settings and Quit.
-- Dark mode only. The design reference is in [`docs/design`](docs/design).
-- Global hotkey, `Control + Option + Space` by default. Change it in Settings.
-- Two shortcut behaviors:
-  - **Toggle** (default): press once to start recording, press again to stop and transcribe
-  - **Hold to talk**: record while the shortcut is held, transcribe on release
-- While dictating, the overlay shows a timer and input level meter. With Gemini and Apple On-Device, the live preview expands upwards and scrolls as you speak. Scroll back to review earlier words. `Escape`
-  cancels and `Return` finishes; you can also click **Insert** or **Cancel** in the overlay. It shows
-  "Transcribing…" after you stop and disappears as soon as the text is pasted.
-- **OpenAI** (default) records to a local 16 kHz m4a and uploads it to `/v1/audio/transcriptions` when you stop. The model ID (`gpt-transcribe` by default) is configurable.
-- **Gemini Transcribe Live 1** streams 16 kHz mono audio to Google while you speak. The overlay shows a changing preview. When you stop, VoiceBar pastes the final transcript once. You can [add vocabulary hints and enable Smart transcription](#gemini-vocabulary-and-smart-transcription) without a second upload. [Google limits live sessions to 10 minutes](https://aistudio.google.com/docs/live-api/live-transcribe#limitations). Canceling stops the stream and discards the result. Audio already sent cannot be recalled.
-- **Apple On-Device** transcribes locally without an API key on supported Macs running macOS 26 or later. Audio streams into Apple's SpeechAnalyzer while you speak, so partial text appears in the overlay and the result is ready almost as soon as you stop. The language model downloads in the background when you first select this engine.
-- Pastes the transcript into the active app with a synthetic `Cmd+V`, then restores your previous clipboard. The temporary clipboard entry is marked transient, so clipboard managers ignore it.
-- OpenAI and Gemini keys stored separately in macOS Keychain
-- Low idle CPU usage (no always-on audio processing)
-- Optional start-at-login toggle (when running from the signed `.app` bundle)
+<p align="center">
+  <a href="https://github.com/sonu27/voicebar/releases/latest"><strong>Download for macOS</strong></a> ·
+  <a href="docs/development.md">Build from source</a> ·
+  <a href="https://github.com/sonu27/voicebar/issues">Report an issue</a>
+</p>
 
-## Run
+<p align="center">
+  <img src="docs/images/dictation.png" width="596" alt="Gemini live dictation with the Context panel open, showing seven vocabulary hints grouped by source.">
+</p>
 
-Building from source requires Xcode 26 or later with the macOS 26 SDK or later for Apple’s SpeechAnalyzer APIs.
-The app runs on macOS 14 or later. Apple On-Device requires macOS 26 or later and a supported Mac.
+*Gemini live preview with Context open.* In this example, **Northstar** is in your dictionary, **PostgreSQL** is a spelling you approved, and **Maya** came from the active text box.
 
-```bash
-cd VoiceBarDictate
-swift run
-```
+## 📋 Requirements
 
-## Test
+- **macOS 14 or later** and a microphone. Apple On-Device requires **macOS 26 or later**, a supported Mac and a supported language.
+- **Permissions** — Microphone for recording and Accessibility for automatic paste, Return and Escape controls, and optional text context.
+- **For cloud transcription** — Internet access and your own API key for the engine you choose. Provider charges may apply.
 
-```bash
-swift test
-```
+## ✨ Choose your engine
 
-Tests use Swift Testing and cover settings persistence and migration, `.env` parsing, OpenAI request building and regional endpoint hints, Gemini streaming with a simulated WebSocket, shortcut validation, and the audio conversion and m4a encoding pipeline. Microphone capture, transcription, and paste injection still need manual verification.
+| Engine | When you see text | Where audio goes | What you need |
+| --- | --- | --- | --- |
+| **Gemini Transcribe Live 1** | As you speak | Streams to Google | [Gemini API key](https://aistudio.google.com/apikey) |
+| **Apple On-Device** | As you speak | Stays on your Mac | One-time language model download, no key |
+| **OpenAI** (default) | After you stop | Uploads to your configured endpoint | [OpenAI API key](https://platform.openai.com/api-keys) |
 
-## Run Without Terminal (Dockless Menu Bar App)
+## 🚀 Your first dictation
 
-Build a real `.app` bundle (agent app), then launch it from Finder. The app runs in the menu bar only and does not show in the Dock.
+1. [Download the latest DMG](https://github.com/sonu27/voicebar/releases/latest). Open it, drag **VoiceBar.app** (called **VoiceBarDictate.app** in v1.1.0) into **Applications** and launch it from there.
+2. Allow **Accessibility** when prompted. Look for the waveform in your menu bar.
+3. Right-click the waveform and open **Settings… → Transcription → Engine**. Choose an engine, enter a key if needed and click **Save**. Apple’s language model downloads automatically.
+4. Click in a text box. Press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Space</kbd>, allow microphone access and speak. Press the shortcut again to finish.
 
-```bash
-OPEN_APP=1 ./scripts/build-app-bundle.sh
-```
+**Only the final text is pasted.** Live previews can change as you speak. Keep the destination field focused until the overlay disappears.
 
-The bundle identifier defaults to `dev.arai.VoiceBarDictate`. Override it with `PRODUCT_BUNDLE_IDENTIFIER`, but keep it stable: macOS ties microphone and Accessibility permissions to it. `APP_VERSION` and `BUILD_NUMBER` set the bundle version.
+<details>
+<summary>Upgrading from VoiceBarDictate</summary>
 
-After launch, right-click the menu bar icon and choose **Quit VoiceBar** to exit.
+Quit the old app before installing VoiceBar. The name on disk has changed, so Finder may leave both copies in Applications. Keep only the new copy there once you’ve checked your settings.
 
-Optional local signing certificate. Ad-hoc builds get a new signature every time, so macOS drops the
-Accessibility approval after each rebuild; signing with a stable certificate (any identity from
-`security find-identity -v -p codesigning`) keeps it:
+VoiceBar reuses the same preferences and Keychain entries. macOS also checks the app’s [signing identity](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements). Switching between local and release builds or installing an ad-hoc build can trigger fresh permission or password prompts.
 
-```bash
-SIGNING_MODE=selfcert \
-CODE_SIGN_IDENTITY="VoiceBarDictate Local Self Sign" \
-OPEN_APP=1 \
-./scripts/build-app-bundle.sh
-```
+</details>
 
-Developer ID signing with the hardened runtime, for distribution:
+## 🎙️ Everyday controls
 
-```bash
-SIGNING_MODE=developer-id \
-CODE_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" \
-./scripts/build-app-bundle.sh
-```
+| Action | How it works |
+| --- | --- |
+| Toggle (default) | Press the shortcut once to start and again to finish. |
+| Hold to talk | Choose **Settings → Shortcut → Behavior → Hold to talk**. Hold the shortcut to record and release to insert. |
+| Change the shortcut | Click the key combination beside **Global Shortcut** in Settings and press a new one. |
+| Finish or cancel | Press <kbd>Return</kbd> to insert or <kbd>Esc</kbd> to discard. You can also click **Insert** or **Cancel**. |
+| Review a long dictation | Scroll back in the live preview. It grows upwards from the bottom of the screen and follows new words. |
+| Reuse the last result | Click the waveform and choose **Copy** or **Paste again**. |
+| Switch engines | Open the menu bar panel between dictations. You can also start and stop recording there. |
 
-## Release Signing and Notarization
+The overlay shows elapsed time, microphone levels and warnings if audio stops coming through. VoiceBar runs without a Dock icon and only listens during dictation. The signed app also supports **Start at login**.
 
-Ad-hoc signatures change on every build, so macOS asks users to grant microphone and Accessibility permission again after each update. Signing with a Developer ID certificate and notarizing avoids that, and removes the Gatekeeper warning on first launch.
+## 🎛️ Tune your transcription
 
-The release workflow (`.github/workflows/release-dmg.yml`) signs and notarizes automatically when these repository secrets are set. Without them it falls back to an ad-hoc build and logs a warning.
+- **Language** accepts tags such as `en-GB`. Leave it blank for automatic detection with Gemini or OpenAI, or to use your system language with Apple.
+- **Gemini** offers **Smart transcription** to remove fillers and apply spoken corrections. Say *“Let’s meet on Tuesday, sorry, Thursday”* and the final text can read *“Let’s meet on Thursday.”*
+- **OpenAI** lets you change the model (default `gpt-transcribe`), add a **Prompt Hint** and set the **API Base URL**. Regional projects can use `https://eu.api.openai.com` or `https://us.api.openai.com`.
 
-| Secret | Value |
-|---|---|
-| `DEVELOPER_ID_CERTIFICATE_P12` | Base64 of the exported "Developer ID Application" certificate (`.p12`) |
-| `DEVELOPER_ID_CERTIFICATE_PASSWORD` | Password for that `.p12` |
-| `NOTARY_KEY_P8` | Contents of the App Store Connect API key (`AuthKey_XXXX.p8`) |
-| `NOTARY_KEY_ID` | API key ID |
-| `NOTARY_ISSUER_ID` | API issuer ID |
+## 🧠 Give Gemini the right spellings
 
-To notarize locally, build and sign the DMG, then run:
+Select Gemini in Settings to reveal **Gemini vocabulary**. Start with names, acronyms or phrases you use often. Automatic context and vocabulary learning are **off by default**.
 
-```bash
-NOTARY_KEY_PATH=~/keys/AuthKey_XXXX.p8 NOTARY_KEY_ID=XXXX NOTARY_ISSUER_ID=xxxx-xxxx \
-./scripts/notarize.sh dist/VoiceBarDictate.dmg
-```
+| Source | How it works |
+| --- | --- |
+| **Dictionary** | Enter preferred spellings in **Personal dictionary**, separated by commas or new lines. Gemini receives them on every dictation. |
+| **Learned** | Approve suggested spellings for future Gemini sessions while learning is enabled. |
+| **Text box** | Enable **Use text near the cursor** to find terms in the focused field. |
+| **Window** | Enable **Use visible text in the active window** to include terms from accessible text such as conversation messages. |
 
-## Xcode Signing (Local)
+VoiceBar checks enabled sources once when recording starts. It extracts terms locally, removes duplicates in the order above and includes up to 80 automatic terms within [Gemini’s 1,000-term limit](https://aistudio.google.com/docs/live-api/live-transcribe#limitations).
 
-This repository is a pure Swift package, so code signing values are applied locally (Xcode/xcodebuild), not persisted in `Package.swift`.
+**See what was sent.** Open **Context** while recording to inspect the exact terms by source. VoiceBar remembers whether you left it open. After dictating, use **Review last vocabulary** in Settings. This list clears on the next Gemini session, a vocabulary settings change or quit.
 
-No Apple Developer membership is required for local self-signing.
+> [!IMPORTANT]
+> Automatic context applies across apps. VoiceBar uses macOS Accessibility and takes no screenshots. It skips recognised password fields, but private names and identifiers can still reach Google. The inspector shows terms already sent. Leave automatic context off for sensitive work and keep secrets out of your dictionary.
 
-1. Install full Xcode and point `xcode-select` at it:
+## 📖 Build a vocabulary you control
 
-```bash
-sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-```
+Turn on **Settings → Vocabulary learning → Learn from dictations** and click **Save**. VoiceBar suggests distinctive words from completed dictations across all three engines. Repeated words and matches with Gemini context rank higher.
 
-2. Build with default ad-hoc signing (recommended if you do not have an Apple Developer account):
+<p align="center">
+  <img src="docs/images/vocabulary-review.png" width="480" alt="Vocabulary review with suggested words, spoken and context counts, and an Approve button for each spelling.">
+</p>
 
-```bash
-./scripts/xcode-build-signed.sh
-```
+Open **Review words…** to search, approve or edit spellings. Click **Done**, then **Save**. Approved words can go to Google on future Gemini dictations, even if you first spoke them using Apple or OpenAI.
 
-3. Optional: use your own local self-signed cert from Keychain:
+<details>
+<summary>What happens when I ignore, delete or clear words?</summary>
 
-```bash
-SIGNING_MODE=selfcert \
-CODE_SIGN_IDENTITY="My Local Mac Dev Cert" \
-./scripts/xcode-build-signed.sh
-```
+- **Ignore** excludes a word from suggestions and automatic context until you unignore it. An explicit personal dictionary entry still takes priority.
+- **Delete** removes a word. It can appear again in a future dictation.
+- **Turn learning off** to pause collection and sharing of learned words. The dictionary and automatic context work independently.
+- **Clear vocabulary…** removes the library and exclusions, keeping your personal dictionary.
 
-4. Optional overrides:
-   - `SIGNING_MODE` (`auto` default; values: `adhoc`, `selfcert`, `apple`)
-   - `DEVELOPMENT_TEAM` (only needed for `SIGNING_MODE=apple`)
-   - `PRODUCT_BUNDLE_IDENTIFIER` (default: `dev.arai.VoiceBarDictate`)
-   - `CONFIGURATION` (default: `Debug`)
-   - `DERIVED_DATA_PATH` (default: `.build/XcodeDerivedData`)
+VoiceBar stores words, counts and review choices locally, with up to 500 pending suggestions. Each word counts once per dictation. VoiceBar never monitors edits after pasting.
 
-## Use `.env` For API Keys (Debug Builds Only)
+</details>
 
-In debug builds, if a `.env` file exists in the working directory or any parent, each nonempty key (`OPENAI_API_KEY` or `GEMINI_API_KEY`) overrides Keychain access for that provider only. Release builds ignore `.env` files.
+## 🔒 Privacy and storage
 
-```bash
-cp .env.example .env
-# edit .env and set OPENAI_API_KEY, GEMINI_API_KEY, or both
-swift run
-```
+- **API keys** live in separate macOS Keychain entries. VoiceBar reads a key when you use that engine for dictation or open its settings. Apple On-Device needs neither key.
+- **Audio** stays local with Apple. VoiceBar deletes temporary OpenAI recordings after the request or cancellation. Cancelling a cloud dictation discards the result but cannot recall data already sent.
+- **Vocabulary** lives in local preferences. The dictionary and learning library can contain private names. The library stores words and counts without keeping entire transcripts.
+- **The last transcript** stays in memory until replaced or you quit. VoiceBar pastes with ⌘V and restores your previous clipboard if it hasn’t changed. Clipboard managers may retain the text.
 
-## Setup
+## 🚧 What’s not supported
 
-1. Launch the app (from `swift run` or Xcode).
-2. Open Settings: right-click the menu bar icon and choose **Settings…**, or use the `⋯` button in the panel.
-3. Choose an engine. For Gemini Transcribe Live 1, enter a [Gemini API key from Google AI Studio](https://aistudio.google.com/apikey). Leave Language blank for automatic detection or use a language tag such as `en-GB`. For OpenAI, enter your OpenAI API key. Apple On-Device needs no key.
-4. If you use OpenAI with a regional project, set the API Base URL:
-   - EU: `https://eu.api.openai.com`
-   - US: `https://us.api.openai.com`
-5. Optional: click the shortcut to record a new one, and choose toggle or hold-to-talk.
-6. Grant microphone permission when prompted.
-7. On first launch, the app shows the macOS Accessibility prompt. If you skip it, the panel shows a notice
-   that opens System Settings. Check **Settings → Shortcut → Accessibility** for **Granted** or a link to
-   System Settings. VoiceBar refreshes the status when you return. It relaunches only
-   if macOS does not allow key capture yet.
-8. To run at login, open Settings and enable **Start at login**.
+- **Platforms and appearance** — macOS only, with a dark interface. No iOS, Windows, Linux or light theme.
+- **Audio sources** — VoiceBar uses the system input. No in-app microphone picker, system audio capture, file imports or speaker labels. [Gemini live sessions last up to 10 minutes](https://aistudio.google.com/docs/live-api/live-transcribe#limitations).
+- **Editing and history** — No live typing into other apps, automatic message sending, voice commands to rewrite existing documents, translation mode, transcript archive or audio replay.
+- **Engines** — Apple is the only built-in offline engine. No local Whisper, Parakeet or Cohere runner, automatic fallback or per-app engine profiles.
+- **App compatibility** — Some apps expose little text through Accessibility or ignore simulated paste. Vocabulary hints can improve recognition but can’t guarantee a spelling.
 
-## Vocabulary learning
+## 🛠️ Troubleshooting
 
-Turn on **Settings → Vocabulary learning → Learn from dictations** and click **Save**. This is off by default.
-VoiceBar looks for distinctive spellings in completed dictations from any engine. It counts a word once per
-dictation. A matching text box or window term from the same Gemini session gives the word extra weight.
-VoiceBar uses the existing context snapshot and does not monitor edits after pasting.
+| Problem | Try this |
+| --- | --- |
+| VoiceBar reports a paste failure | Press <kbd>⌘</kbd> + <kbd>V</kbd> to paste the transcript it left on your clipboard. |
+| Automatic paste isn’t working | Check **Settings → Shortcut → Accessibility**. If needed, choose **Open System Settings…** and enable **VoiceBar**. Older versions appear as **VoiceBarDictate**. Return to VoiceBar and look for **Granted**. |
+| No microphone activity | Check **System Settings → Sound → Input** and **Privacy & Security → Microphone**. |
+| Shortcut already in use | Record a different combination with Control, Option or Command, or use a function key. |
+| Apple On-Device isn’t ready | Check macOS and language support, then connect to the internet for the initial download. |
 
-Under **Review words…**, search the **Suggested** list and approve spellings for **Learned**. The menu
-beside each word lets you edit, delete or ignore it. Deleted words can return. **Ignored** words are excluded
-from future suggestions and automatic context until you unignore them. An explicit personal dictionary entry
-still wins. Click **Done**, then **Save** in Settings.
+## 🧑‍💻 Development
 
-Learning stores words, counts, and review choices in local preferences, with up to 500 pending suggestions.
-These may include private names. It does not store full transcripts or audio in the library. Only approved
-learned spellings are added to future Gemini requests, including words learned from other engines. The personal
-dictionary and enabled automatic sources can independently send the same word. Turning off learning pauses
-collection and use of learned spellings. **Clear vocabulary…** removes the library, including exclusions,
-and keeps your personal dictionary.
-
-## Gemini vocabulary and Smart transcription
-
-Select **Gemini Transcribe Live 1** in Settings. These options affect Gemini only.
-
-- **Personal dictionary** saves preferred spellings on this Mac. Separate words or phrases with commas or new lines. VoiceBar sends these terms to Google on each Gemini dictation. Leave the dictionary empty to send none.
-- **Use text near the cursor** looks for names, acronyms and technical identifiers in the focused text field.
-- **Use visible text in the active window** considers accessible static text such as conversation messages. It skips editable fields. Both automatic sources start off and apply across apps when enabled.
-- **Context** in the recording overlay shows the terms sent to Gemini at the start of this dictation. Each term appears under the first source that added it (dictionary, learned words, text box or window). VoiceBar remembers whether you left the list open or closed, even after you quit. Opening it does not scan the screen again.
-- **Review last vocabulary** shows the terms sent with the last Gemini session. This list stays in memory and resets on the next Gemini dictation, a vocabulary settings change or app exit.
-- **Smart transcription** lets Gemini clean up fillers and apply spoken corrections to the current dictation. The live preview can differ from the final paste. Existing documents are never supplied as editing input.
-
-VoiceBar uses macOS Accessibility once at the start of dictation. It takes no screenshots. Automatic hints are limited to 80 terms within Google's 1,000-term total. Personal entries take priority, followed by approved learned spellings, the text field and then the window. VoiceBar skips recognised password fields and filters likely sensitive tokens, but extracted names and identifiers can still be confidential. Leave automatic sources and learning off for sensitive work. The dictionary is saved in local preferences, so keep secrets out of it.
-
-## Upgrading
-
-- Settings from earlier versions that stored a retired OpenAI model ID (for example `gpt-4o-mini-transcribe`) switch to `gpt-transcribe` on first launch, and the panel says so once.
-- An API key saved under the old `com.codex.voicebardictate` Keychain service moves to `dev.arai.VoiceBarDictate` the first time it is read.
-
-## Notes
-
-- If you run this via Terminal (`swift run`), macOS may attribute privacy prompts to Terminal.
-- For regular daily use, open `Package.swift` in Xcode and run it from Xcode so permissions are tied to the app/debug target.
+VoiceBar is a native SwiftUI and AppKit app. See the [developer guide](docs/development.md) for building, testing, signing and releases, or browse the [design notes](docs/design/README.md).
