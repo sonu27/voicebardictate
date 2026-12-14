@@ -74,6 +74,7 @@ cp "${binary_path}" "${APP_DIR}/Contents/MacOS/${APP_NAME}"
 chmod +x "${APP_DIR}/Contents/MacOS/${APP_NAME}"
 # Regenerate with: swift scripts/make-app-icon.swift
 cp "${ROOT_DIR}/Resources/AppIcon.icns" "${APP_DIR}/Contents/Resources/AppIcon.icns"
+cp "${ROOT_DIR}/LICENSE" "${APP_DIR}/Contents/Resources/LICENSE"
 
 case "${SIGNING_MODE}" in
   adhoc)

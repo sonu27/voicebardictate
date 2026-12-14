@@ -5,6 +5,10 @@
 <h1 align="center">VoiceBar</h1>
 
 <p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
+</p>
+
+<p align="center">
   <strong>Dictation from your Mac’s menu bar.</strong><br>
   Press <kbd>⌃ Control</kbd> + <kbd>⌥ Option</kbd> + <kbd>Space</kbd> and speak.<br>
   Press again to paste the finished text where you’re typing.
@@ -38,7 +42,7 @@
 
 ## 🚀 Your first dictation
 
-1. [Download the latest DMG](https://github.com/sonu27/voicebar/releases/latest). Open it, drag **VoiceBar.app** (called **VoiceBarDictate.app** in v1.1.0) into **Applications** and launch it from there.
+1. [Download the latest DMG](https://github.com/sonu27/voicebar/releases/latest). Open it, drag **VoiceBar.app** into **Applications** and launch it from there.
 2. Allow **Accessibility** when prompted. Look for the waveform in your menu bar.
 3. Right-click the waveform and open **Settings… → Transcription → Engine**. Choose an engine, enter a key if needed and click **Save**. Apple’s language model downloads automatically.
 4. Click in a text box. Press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Space</kbd>, allow microphone access and speak. Press the shortcut again to finish.
@@ -46,7 +50,7 @@
 **Only the final text is pasted.** Live previews can change as you speak. Keep the destination field focused until the overlay disappears.
 
 <details>
-<summary>Upgrading from VoiceBarDictate</summary>
+<summary>Upgrading from v1.1.0 or earlier</summary>
 
 Quit the old app before installing VoiceBar. The name on disk has changed, so Finder may leave both copies in Applications. Keep only the new copy there once you’ve checked your settings.
 
@@ -134,7 +138,7 @@ VoiceBar stores words, counts and review choices locally, with up to 500 pending
 | Problem | Try this |
 | --- | --- |
 | VoiceBar reports a paste failure | Press <kbd>⌘</kbd> + <kbd>V</kbd> to paste the transcript it left on your clipboard. |
-| Automatic paste isn’t working | Check **Settings → Shortcut → Accessibility**. If needed, choose **Open System Settings…** and enable **VoiceBar**. Older versions appear as **VoiceBarDictate**. Return to VoiceBar and look for **Granted**. |
+| Automatic paste isn’t working | Check **Settings → Shortcut → Accessibility**. If needed, choose **Open System Settings…** and enable **VoiceBar**. Return to VoiceBar and look for **Granted**. |
 | No microphone activity | Check **System Settings → Sound → Input** and **Privacy & Security → Microphone**. |
 | Shortcut already in use | Record a different combination with Control, Option or Command, or use a function key. |
 | Apple On-Device isn’t ready | Check macOS and language support, then connect to the internet for the initial download. |
@@ -142,3 +146,9 @@ VoiceBar stores words, counts and review choices locally, with up to 500 pending
 ## 🧑‍💻 Development
 
 VoiceBar is a native SwiftUI and AppKit app. See the [developer guide](docs/development.md) for building, testing, signing and releases, or browse the [design notes](docs/design/README.md).
+
+## 📄 License
+
+VoiceBar is available under the [MIT License](LICENSE).
+
+Copyright © 2026 Amarjeet Singh Rai
