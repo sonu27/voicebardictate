@@ -9,13 +9,23 @@ struct GeminiVocabularyTests {
         let field = "Check Postgresql and GetItemPage for Richard."
         let window = ["Richard and DoorDash", "GetItemPage"]
         let personal = ["PostgreSQL", "New York", "gRPC"]
-        #expect(preferences.vocabulary(field: field, window: window) == personal)
+        #expect(preferences.vocabulary(field: field, window: window) == GeminiVocabulary(dictionary: personal))
         preferences.useWindow = true
-        #expect(preferences.vocabulary(field: field, window: window) == personal + ["Richard", "DoorDash", "GetItemPage"])
+        #expect(preferences.vocabulary(field: field, window: window).terms == personal + ["Richard", "DoorDash", "GetItemPage"])
         preferences.useField = true
-        #expect(preferences.vocabulary(field: field, window: window) == personal + ["GetItemPage", "Richard", "DoorDash"])
+        let context = preferences.vocabulary(field: field, window: window)
+        #expect(context == GeminiVocabulary(dictionary: personal, field: ["GetItemPage", "Richard"], window: ["DoorDash"]))
+        #expect(context.terms == personal + ["GetItemPage", "Richard", "DoorDash"])
         preferences.useWindow = false
-        #expect(preferences.vocabulary(field: field, window: window) == personal + ["GetItemPage", "Richard"])
+        #expect(preferences.vocabulary(field: field, window: window).terms == personal + ["GetItemPage", "Richard"])
+    }
+
+    @Test func distinguishesDisabledSourcesFromEmptyContributions() {
+        let preferences = GeminiPreferences(dictionary: "PostgreSQL", useField: true)
+        let context = preferences.vocabulary(field: "Postgresql", window: ["Richard"])
+        #expect(context.field == [])
+        #expect(context.window == nil)
+        #expect(context.terms == ["PostgreSQL"])
     }
 
     @Test func skipsLikelySecretsLinksAndOrdinaryWords() {
@@ -33,11 +43,16 @@ struct GeminiVocabularyTests {
     @Test func limitsBothAutomaticAndTotalVocabulary() {
         let labels = (1...100).map { "Code" + String(repeating: "a", count: $0 / 10) + "B" + String(repeating: "b", count: $0 % 10) }
         var preferences = GeminiPreferences(useWindow: true)
-        #expect(preferences.vocabulary(window: labels) == Array(labels.prefix(80)))
+        #expect(preferences.vocabulary(window: labels).window == Array(labels.prefix(80)))
         preferences.dictionary = (1...999).map { "Item \($0)" }.joined(separator: ", ")
-        let terms = preferences.vocabulary(window: labels)
+        let terms = preferences.vocabulary(window: labels).terms
         #expect(terms.count == 1_000)
         #expect(terms.last == labels.first)
+        preferences.useField = true
+        let context = preferences.vocabulary(field: "Richard", window: labels)
+        #expect(context.field == ["Richard"])
+        #expect(context.window == [])
+        #expect(context.terms.count == 1_000)
     }
 
     @Test func persistsUserPreferencesOnly() {
@@ -47,7 +62,7 @@ struct GeminiVocabularyTests {
         let store = SettingsStore(defaults: defaults, loadsDotEnv: false)
         #expect(store.geminiPreferences == GeminiPreferences())
         store.geminiPreferences = GeminiPreferences(dictionary: " gRPC, VoiceBar \nGRPC", useField: true, smart: true)
-        #expect(store.geminiPreferences.vocabulary(field: "EphemeralName").last == "EphemeralName")
+        #expect(store.geminiPreferences.vocabulary(field: "EphemeralName").terms.last == "EphemeralName")
         let reopened = SettingsStore(defaults: defaults, loadsDotEnv: false)
         #expect(reopened.geminiPreferences == GeminiPreferences(dictionary: "gRPC\nVoiceBar", useField: true, smart: true))
     }
@@ -63,7 +78,7 @@ struct GeminiVocabularyTests {
 
     @Test func noTargetFallsBackToPersonalDictionary() async {
         let preferences = GeminiPreferences(dictionary: "PostgreSQL", useField: true, useWindow: true)
-        let terms = await DictationContext.vocabulary(for: preferences, pid: nil)
-        #expect(terms == ["PostgreSQL"])
+        let context = await DictationContext.vocabulary(for: preferences, pid: nil)
+        #expect(context == GeminiVocabulary(dictionary: ["PostgreSQL"], field: [], window: []))
     }
 }

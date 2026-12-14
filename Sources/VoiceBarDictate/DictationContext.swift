@@ -8,7 +8,7 @@ struct DictationContext {
     private var expired: Bool { Task.isCancelled || ContinuousClock.now >= deadline }
 
     @MainActor
-    static func vocabulary(for preferences: GeminiPreferences, pid: pid_t?) async -> [String] {
+    static func vocabulary(for preferences: GeminiPreferences, pid: pid_t?) async -> GeminiVocabulary {
         guard preferences.useField || preferences.useWindow,
               let pid, pid != ProcessInfo.processInfo.processIdentifier,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
@@ -21,7 +21,7 @@ struct DictationContext {
     }
 
     // Keep synchronous cross-process AX calls off the main actor and the audio thread.
-    private static func read(pid: pid_t, preferences: GeminiPreferences) async -> [String] {
+    private static func read(pid: pid_t, preferences: GeminiPreferences) async -> GeminiVocabulary {
         let reader = DictationContext()
         let app = AXUIElementCreateApplication(pid)
         guard let focus = reader.element(app, kAXFocusedUIElementAttribute),

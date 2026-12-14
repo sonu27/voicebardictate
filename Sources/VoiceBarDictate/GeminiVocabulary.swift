@@ -1,5 +1,15 @@
 import Foundation
 
+/// The setup vocabulary in priority order. An automatic source is nil when turned off
+/// and empty when it contributed no additional terms.
+struct GeminiVocabulary: Equatable, Sendable {
+    var dictionary: [String] = []
+    var field: [String]?
+    var window: [String]?
+
+    var terms: [String] { dictionary + (field ?? []) + (window ?? []) }
+}
+
 /// Only user-entered settings are persisted. Context is rebuilt once per Gemini session.
 struct GeminiPreferences: Codable, Equatable, Sendable {
     var dictionary = ""
@@ -16,18 +26,27 @@ struct GeminiPreferences: Codable, Equatable, Sendable {
         }
     }
 
-    func vocabulary(field: String = "", window: [String] = []) -> [String] {
-        var terms = Array(personalTerms.prefix(1_000))
-        var seen = Set(terms.map { $0.lowercased() })
-        let limit = min(1_000, terms.count + 80)
-        let sources = (useField ? [field] : []) + (useWindow ? window : [])
-        for text in sources {
-            for term in VocabularyExtractor.terms(in: text) {
-                guard terms.count < limit else { return terms }
-                if seen.insert(term.lowercased()).inserted { terms.append(term) }
+    func vocabulary(field: String = "", window: [String] = []) -> GeminiVocabulary {
+        let personal = Array(personalTerms.prefix(1_000))
+        var seen = Set(personal.map { $0.lowercased() })
+        let limit = min(1_000, personal.count + 80)
+
+        func collect(_ texts: [String]) -> [String] {
+            var added: [String] = []
+            for text in texts {
+                guard seen.count < limit else { break }
+                for term in VocabularyExtractor.terms(in: text) {
+                    if seen.insert(term.lowercased()).inserted { added.append(term) }
+                    if seen.count == limit { return added }
+                }
             }
+            return added
         }
-        return terms
+
+        var vocabulary = GeminiVocabulary(dictionary: personal)
+        if useField { vocabulary.field = collect([field]) }
+        if useWindow { vocabulary.window = collect(window) }
+        return vocabulary
     }
 }
 

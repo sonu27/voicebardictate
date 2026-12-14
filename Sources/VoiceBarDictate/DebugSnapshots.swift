@@ -19,6 +19,13 @@ enum DebugSnapshots {
         guard let directory else { return }
         let started = Date().addingTimeInterval(-7)
         let keys = ListeningHints(releaseToInsert: false, capturesKeys: true)
+        let context = GeminiVocabulary(
+            dictionary: ["Pedregal", "gRPC", "DoorDash"],
+            field: ["PostgreSQL", "GetItemPage"],
+            window: ["Richard", "Kubernetes", "Snowflake"]
+        )
+        let listening = RecordingOverlayModel.Phase.listening(startedAt: started, hints: keys, isGemini: true)
+        let preview = "Could you check the PostgreSQL connection before the meeting?"
         let samples: [(String, RecordingOverlayModel.Phase, Double, String, String?)] = [
             ("overlay-listening", .listening(startedAt: started, hints: keys), 0.8,
              "Could you check the PostgreSQL connection before the meet", nil),
@@ -44,6 +51,11 @@ enum DebugSnapshots {
                 title: "Couldn't paste the transcript",
                 detail: "Accessibility access is off. The transcript is on your clipboard. Press ⌘V to paste it."
             ), 0, "", nil),
+            ("overlay-context-closed", listening, 0.7, preview, nil),
+            ("overlay-context", listening, 0.7, preview, nil),
+            ("overlay-context-empty", listening, 0.7, "", nil),
+            ("overlay-context-long", listening, 0.7,
+             (1...24).map { "Line \($0) of the dictation." }.joined(separator: "\n"), nil),
         ]
 
         // ImageRenderer omits native scroll views. Host the actual overlay offscreen instead.
@@ -64,6 +76,21 @@ enum DebugSnapshots {
                 model.level = level
                 model.liveText = liveText
                 model.silentDeviceName = silentDevice
+                switch name {
+                case "overlay-context-closed":
+                    model.inspectorExpanded = false
+                    model.sentVocabulary = context
+                case "overlay-context":
+                    model.inspectorExpanded = true
+                    model.sentVocabulary = context
+                case "overlay-context-empty":
+                    model.sentVocabulary = GeminiVocabulary(field: [])
+                case "overlay-context-long":
+                    var long = context
+                    long.window = (1...70).map { "WindowTerm\($0)" }
+                    model.sentVocabulary = long
+                default: break
+                }
                 try? await Task.sleep(for: .milliseconds(300))
                 write(hosting, name: name, in: directory)
             }

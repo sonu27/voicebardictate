@@ -156,6 +156,7 @@ Select **Gemini Transcribe Live 1** in Settings. These options affect Gemini onl
 - **Personal dictionary** saves preferred spellings on this Mac. Separate words or phrases with commas or new lines. VoiceBar sends these terms to Google on each Gemini dictation. Leave the dictionary empty to send none.
 - **Use text near the cursor** looks for names, acronyms and technical identifiers in the focused text field.
 - **Use visible text in the active window** considers accessible static text such as conversation messages. It skips editable fields. Both automatic sources start off and apply across apps when enabled.
+- **Context** in the recording overlay shows the terms sent to Gemini at the start of this dictation. Each term appears under the first source that added it (dictionary, text box or window). VoiceBar remembers whether you left the list open or closed, even after you quit. Opening it does not scan the screen again.
 - **Review last vocabulary** shows the terms sent with the last Gemini session. This list stays in memory and resets on the next Gemini dictation, a vocabulary settings change or app exit.
 - **Smart transcription** lets Gemini clean up fillers and apply spoken corrections to the current dictation. The live preview can differ from the final paste. Existing documents are never supplied as editing input.
 

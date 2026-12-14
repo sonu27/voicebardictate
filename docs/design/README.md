@@ -28,6 +28,8 @@ and `Theme.swift`. Right-clicking the menu bar icon shows Settings and Quit.
 - The 560 pt listening card stays centred 18 pt above the bottom of the visible screen. For on-device and Gemini,
   the preview grows upwards to about 12 lines, then scrolls with the latest words. The full preview remains
   scrollable during dictation. The timer stays above the text and the footer keeps its keycap hints (`↩ Insert`, `esc Cancel`; "Release to insert" in hold mode).
+- On Gemini, the Context row stays above the footer. It defaults to collapsed and remembers the last choice
+  across recordings and relaunches. It opens upward and scrolls independently of the transcript.
 - "No audio from <device>" appears only if no sound at all has been heard ~4 s into a recording.
 - After dictation stops, the overlay shows "Transcribing…" and disappears as soon as the text is pasted. The
   mockup's "Inserted · N words" card was dropped so nothing stays on screen; if no speech was heard, the

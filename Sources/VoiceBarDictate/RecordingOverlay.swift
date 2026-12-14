@@ -6,11 +6,12 @@ private enum OverlayLayout {
     static let listeningWidth: CGFloat = 560
     /// Twelve lines at 16 pt each with 3 pt between lines.
     static let transcriptHeight: CGFloat = 225
+    static let inspectorHeight: CGFloat = 134
     static let noticeWidth: CGFloat = 340
     static let compactWidth: CGFloat = 220
     /// The panel is a fixed transparent canvas; the card sits at its bottom edge and grows upwards,
     /// so changing state never needs a window resize and the card's bottom edge never moves.
-    static let canvasSize = NSSize(width: listeningWidth + 2 * shadowMargin, height: transcriptHeight + 144)
+    static let canvasSize = NSSize(width: listeningWidth + 2 * shadowMargin, height: transcriptHeight + inspectorHeight + 184)
     /// Room around the card for its shadow.
     static let shadowMargin: CGFloat = 20
     static let bottomInset: CGFloat = 18 - shadowMargin
@@ -32,16 +33,25 @@ final class RecordingOverlayController {
     var onInsert: (() -> Void)?
     var onCancel: (() -> Void)?
 
-    private let model = RecordingOverlayModel()
+    private let model: RecordingOverlayModel
     private var panel: NSPanel?
     private var dismissTask: Task<Void, Never>?
     private var mouseMonitors: [Any] = []
 
-    func showListening(startedAt: Date, hints: ListeningHints) {
+    init(model: RecordingOverlayModel) {
+        self.model = model
+    }
+
+    func showListening(startedAt: Date, hints: ListeningHints, isGemini: Bool) {
         model.level = 0
         model.liveText = ""
         model.silentDeviceName = nil
-        present(.listening(startedAt: startedAt, hints: hints))
+        present(.listening(startedAt: startedAt, hints: hints, isGemini: isGemini))
+    }
+
+    func showSentVocabulary(_ vocabulary: GeminiVocabulary) {
+        guard model.showsInspector else { return }
+        model.sentVocabulary = vocabulary
     }
 
     func updateLevel(_ level: Double, silentDeviceName: String?) {
@@ -193,19 +203,35 @@ final class RecordingOverlayController {
 final class RecordingOverlayModel {
     enum Phase: Equatable {
         case hidden
-        case listening(startedAt: Date, hints: ListeningHints)
+        case listening(startedAt: Date, hints: ListeningHints, isGemini: Bool = false)
         case transcribing(engineName: String)
         case message(String)
         case error(title: String, detail: String)
     }
 
-    var phase: Phase = .hidden
+    var phase: Phase = .hidden {
+        didSet { sentVocabulary = nil }
+    }
+    var showsInspector: Bool {
+        if case .listening(_, _, isGemini: true) = phase { return true }
+        return false
+    }
+    var sentVocabulary: GeminiVocabulary?
+    var inspectorExpanded: Bool {
+        didSet { onExpansionChange(inspectorExpanded) }
+    }
+    private let onExpansionChange: (Bool) -> Void
     var level: Double = 0
     var liveText = ""
     /// Set when nothing has been heard from this input device since recording began.
     var silentDeviceName: String?
     /// Where the card is drawn, so the panel only takes clicks over it.
     @ObservationIgnored var cardFrame: CGRect = .zero
+
+    init(inspectorExpanded: Bool = false, onExpansionChange: @escaping (Bool) -> Void = { _ in }) {
+        self.inspectorExpanded = inspectorExpanded
+        self.onExpansionChange = onExpansionChange
+    }
 }
 
 /// Lets a click on a button in the non-activating overlay act at once, instead of only focusing the panel.
@@ -255,7 +281,7 @@ struct RecordingOverlayView: View {
         switch model.phase {
         case .hidden:
             EmptyView()
-        case .listening(let startedAt, let hints):
+        case .listening(let startedAt, let hints, _):
             listening(startedAt: startedAt, hints: hints)
                 .cardStyle(width: OverlayLayout.listeningWidth)
         case .transcribing(let engineName):
@@ -304,6 +330,15 @@ struct RecordingOverlayView: View {
                 }
                 .frame(maxHeight: OverlayLayout.transcriptHeight)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+            }
+
+            if model.showsInspector {
+                ContextInspector(vocabulary: model.sentVocabulary, expanded: model.inspectorExpanded) {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        model.inspectorExpanded.toggle()
+                    }
+                }
                 .padding(.top, 8)
             }
 
@@ -360,6 +395,84 @@ struct RecordingOverlayView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+        }
+    }
+}
+
+/// The disclosure stays just above the footer as both the transcript and context grow upward.
+private struct ContextInspector: View {
+    let vocabulary: GeminiVocabulary?
+    let expanded: Bool
+    let toggle: () -> Void
+
+    private var summary: String {
+        guard let vocabulary else { return "Preparing…" }
+        let count = vocabulary.terms.count
+        return count == 1 ? "1 term sent to Gemini" : "\(count) terms sent to Gemini"
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if expanded, let vocabulary {
+                ViewThatFits(in: .vertical) {
+                    sources(vocabulary)
+                    ScrollView { sources(vocabulary) }
+                        .frame(height: OverlayLayout.inspectorHeight)
+                }
+                .frame(maxHeight: OverlayLayout.inspectorHeight)
+                .fixedSize(horizontal: false, vertical: true)
+                Divider().overlay(Theme.divider)
+            }
+
+            Button(action: toggle) {
+                HStack(spacing: 6) {
+                    Image(systemName: "text.magnifyingglass")
+                        .foregroundStyle(Theme.accentBright)
+                    Text("Context")
+                        .fontWeight(.medium)
+                        .foregroundStyle(Theme.textBody)
+                    Spacer()
+                    Text(verbatim: summary)
+                    Image(systemName: expanded ? "chevron.down" : "chevron.up")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(vocabulary == nil)
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(Theme.textSecondary)
+        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func sources(_ vocabulary: GeminiVocabulary) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            source("Dictionary", vocabulary.dictionary)
+            source("Text box", vocabulary.field)
+            source("Window", vocabulary.window)
+        }
+        .padding(.vertical, 9)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func source(_ label: String, _ terms: [String]?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: label)
+                .frame(width: 76, alignment: .leading)
+            if let terms, !terms.isEmpty {
+                Text(verbatim: terms.joined(separator: "  ·  "))
+                    .foregroundStyle(Theme.textBody)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(terms == nil ? "Off" : "No terms added")
+                    .foregroundStyle(Theme.textTertiary)
+            }
         }
     }
 }

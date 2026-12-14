@@ -109,8 +109,8 @@ final class GeminiLiveTranscription: LiveTranscriptionSession {
     func start(
         inputFormat: AVAudioFormat,
         smart: Bool = false,
-        vocabulary: @escaping @MainActor () async -> [String] = { [] },
-        onVocabularySent: @escaping @MainActor ([String]) -> Void = { _ in },
+        vocabulary: @escaping @MainActor () async -> GeminiVocabulary = { GeminiVocabulary() },
+        onVocabularySent: @escaping @MainActor (GeminiVocabulary) -> Void = { _ in },
         onUpdate: @escaping @MainActor (String) -> Void,
         onFailure: @escaping @MainActor (GeminiError) -> Void
     ) throws -> RecordingSink.BufferHandler {
@@ -124,11 +124,11 @@ final class GeminiLiveTranscription: LiveTranscriptionSession {
             defer { close() }
             do {
                 // The audio stream buffers the first words during the Accessibility read and handshake.
-                let terms = await vocabulary()
+                let context = await vocabulary()
                 try Task.checkCancellation()
-                try await socket.send(GeminiLiveWire.setup(language, vocabulary: terms, smart: smart))
+                try await socket.send(GeminiLiveWire.setup(language, vocabulary: context.terms, smart: smart))
                 try Task.checkCancellation()
-                onVocabularySent(terms)
+                onVocabularySent(context)
                 let setup = try await GeminiLiveWire.decode(socket.receive())
                 guard setup.setupComplete != nil else { throw GeminiError.invalidResponse }
                 try Task.checkCancellation()

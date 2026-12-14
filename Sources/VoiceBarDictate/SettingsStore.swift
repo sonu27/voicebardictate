@@ -12,6 +12,7 @@ final class SettingsStore {
         static let hotkey = "settings.hotkey"
         static let hotkeyMode = "settings.hotkeyMode"
         static let accessibilityPromptShown = "state.accessibilityPromptShown"
+        static let contextInspectorExpanded = "state.contextInspectorExpanded"
     }
 
     static let defaultAPIBaseURL = "https://api.openai.com"
@@ -57,6 +58,11 @@ final class SettingsStore {
     var hasShownAccessibilityPrompt: Bool {
         get { defaults.bool(forKey: DefaultsKey.accessibilityPromptShown) }
         set { defaults.set(newValue, forKey: DefaultsKey.accessibilityPromptShown) }
+    }
+
+    var contextInspectorExpanded: Bool {
+        get { defaults.bool(forKey: DefaultsKey.contextInspectorExpanded) }
+        set { defaults.set(newValue, forKey: DefaultsKey.contextInspectorExpanded) }
     }
 
     var model: TranscriptionModel {

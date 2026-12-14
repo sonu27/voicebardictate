@@ -6,6 +6,45 @@ import Testing
 @Suite("Gemini Live")
 @MainActor
 struct GeminiLiveTests {
+    @Test func inspectorRemembersExpansionAndClearsTermsBetweenRecordings() {
+        let suite = "VoiceBarDictateTests.inspector.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func makeModel() -> RecordingOverlayModel {
+            let store = SettingsStore(defaults: defaults, loadsDotEnv: false)
+            return RecordingOverlayModel(inspectorExpanded: store.contextInspectorExpanded) {
+                store.contextInspectorExpanded = $0
+            }
+        }
+
+        let model = makeModel()
+        let hints = ListeningHints(releaseToInsert: false, capturesKeys: true)
+        model.phase = .listening(startedAt: Date(), hints: hints, isGemini: true)
+        #expect(model.showsInspector)
+        #expect(!model.inspectorExpanded)
+        model.sentVocabulary = GeminiVocabulary(window: ["Richard"])
+        model.inspectorExpanded.toggle()
+        model.phase = .transcribing(engineName: "Gemini")
+        #expect(!model.showsInspector)
+        #expect(model.sentVocabulary == nil)
+        model.phase = .listening(startedAt: Date(), hints: hints)
+        #expect(!model.showsInspector)
+        model.phase = .listening(startedAt: Date(), hints: hints, isGemini: true)
+        #expect(model.sentVocabulary == nil)
+        #expect(model.inspectorExpanded)
+        model.phase = .hidden
+        #expect(!model.showsInspector)
+
+        let reopened = makeModel()
+        reopened.phase = .listening(startedAt: Date(), hints: hints, isGemini: true)
+        #expect(reopened.inspectorExpanded)
+        #expect(reopened.sentVocabulary == nil)
+        reopened.sentVocabulary = GeminiVocabulary()
+        reopened.inspectorExpanded.toggle()
+        reopened.phase = .hidden
+        #expect(!makeModel().inspectorExpanded)
+    }
+
     @Test func setupUsesManualTurnsAndKeepsKeyOutOfURL() throws {
         let request = GeminiLiveWire.request(apiKey: "test-key")
         #expect(request.url?.absoluteString == "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent")
@@ -27,11 +66,12 @@ struct GeminiLiveTests {
         socket.earlyFinal = #"{"serverContent":{"inputTranscription":{"text":"Earlier draft"}}}"#
         let session = GeminiLiveTranscription(socket: socket, language: "en-GB")
         let preview = AsyncStream.makeStream(of: String.self)
-        var reviewed: [String] = []
+        let context = GeminiVocabulary(dictionary: ["New York"], field: ["PostgreSQL"], window: ["Richard"])
+        var reviewed: GeminiVocabulary?
         _ = try session.start(
             inputFormat: inputFormat,
             smart: true,
-            vocabulary: { ["PostgreSQL", "New York"] },
+            vocabulary: { context },
             onVocabularySent: { reviewed = $0 },
             onUpdate: { preview.continuation.yield($0) },
             onFailure: { _ in Issue.record("Unexpected failure") }
@@ -39,14 +79,30 @@ struct GeminiLiveTests {
         for await update in preview.stream where update == "Earlier draft" { break }
         let final = try await session.finish()
         #expect(final == "Check PostgreSQL.")
-        #expect(reviewed == ["PostgreSQL", "New York"])
+        #expect(reviewed == context)
         let setup = try #require(socket.sent.first)
         let root = try #require(JSONSerialization.jsonObject(with: Data(setup.utf8)) as? [String: [String: Any]])
         let config = try #require(root["setup"]?["inputAudioTranscription"] as? [String: Any])
         #expect(config["mode"] as? String == "SMART")
-        #expect(config["customVocabulary"] as? [String] == reviewed)
+        #expect(config["customVocabulary"] as? [String] == reviewed?.terms)
+        #expect(config.keys.sorted() == ["customVocabulary", "languageCodes", "mode"])
         #expect(config["languageCodes"] as? [String] == ["en-GB"])
         #expect(config["sourceText"] == nil)
+    }
+
+    @Test func failedSetupSendDoesNotReportVocabulary() async throws {
+        let socket = TestSocket()
+        socket.close()
+        let session = GeminiLiveTranscription(socket: socket, language: "")
+        _ = try session.start(
+            inputFormat: inputFormat,
+            vocabulary: { GeminiVocabulary(field: ["PostgreSQL"]) },
+            onVocabularySent: { _ in Issue.record("Unsent vocabulary was reported") },
+            onUpdate: { _ in },
+            onFailure: { _ in }
+        )
+        await #expect(throws: GeminiError.self) { try await session.finish() }
+        #expect(socket.sent.isEmpty)
     }
 
     @Test func quickStopDrainsBufferedAudioAndOnlyReturnsFinalText() async throws {

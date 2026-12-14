@@ -167,7 +167,7 @@ final class AppState {
     @ObservationIgnored private let textInjector = TextInjector()
     @ObservationIgnored private let hotkeyManager = HotkeyManager()
     @ObservationIgnored private let escapeKeyMonitor = EscapeKeyMonitor()
-    @ObservationIgnored private let recordingOverlay = RecordingOverlayController()
+    @ObservationIgnored private let recordingOverlay: RecordingOverlayController
 
     @ObservationIgnored private var recordingLevelTask: Task<Void, Never>?
     @ObservationIgnored private var transcriptionTask: Task<String, Error>?
@@ -195,6 +195,10 @@ final class AppState {
 
     init(settingsStore: SettingsStore = SettingsStore()) {
         self.settingsStore = settingsStore
+        self.recordingOverlay = RecordingOverlayController(model: RecordingOverlayModel(
+            inspectorExpanded: settingsStore.contextInspectorExpanded,
+            onExpansionChange: { settingsStore.contextInspectorExpanded = $0 }
+        ))
         self.apiKey = settingsStore.loadAPIKey().trimmingCharacters(in: .whitespacesAndNewlines)
         self.geminiAPIKey = settingsStore.loadGeminiAPIKey().trimmingCharacters(in: .whitespacesAndNewlines)
         self.geminiPreferences = settingsStore.geminiPreferences
@@ -634,7 +638,8 @@ final class AppState {
             hints: ListeningHints(
                 releaseToInsert: hotkeyMode == .hold && isHoldingHotkey,
                 capturesKeys: escapeKeyMonitor.hasExclusiveCapture
-            )
+            ),
+            isGemini: selectedModel == .gemini
         )
         startRecordingLevelUpdates(startedAt: startedAt)
     }
@@ -662,7 +667,11 @@ final class AppState {
                 inputFormat: sink.inputFormat,
                 smart: preferences.smart,
                 vocabulary: { await DictationContext.vocabulary(for: preferences, pid: pid) },
-                onVocabularySent: { [weak self] in self?.lastGeminiVocabulary = $0 },
+                onVocabularySent: { [weak self, generation = startGeneration] context in
+                    guard let self, startGeneration == generation, isRecording || isTranscribing else { return }
+                    lastGeminiVocabulary = context.terms
+                    recordingOverlay.showSentVocabulary(context)
+                },
                 onUpdate: { [weak self] in self?.updateLiveText($0) },
                 onFailure: { [weak self, weak session] error in
                     if let session { self?.failLiveSession(session, error: error) }
