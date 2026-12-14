@@ -245,6 +245,7 @@ final class SettingsWindowController {
     }
 
     func show() {
+        appState.refreshPermissions()
         let window = self.window ?? makeWindow()
         self.window = window
         if !window.isVisible {

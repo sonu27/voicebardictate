@@ -62,6 +62,9 @@ struct SettingsView: View {
             revealAPIKey = false
             draft = appState.currentSettings
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            appState.refreshPermissions()
+        }
     }
 
     private var transcriptionSection: some View {
@@ -216,14 +219,23 @@ struct SettingsView: View {
             }
 
             LabeledContent("Accessibility") {
-                Button("Request Permission") {
-                    appState.promptAccessibilityPermission()
+                if appState.hasAccessibilityPermission {
+                    Label("Granted", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Theme.accentBright)
+                } else {
+                    Button("Open System Settings…") {
+                        appState.openAccessibilitySettings()
+                    }
                 }
             }
         } header: {
             Text("Shortcut")
         } footer: {
-            footnote("While dictating, press Escape to cancel or Return to finish.")
+            if appState.hasAccessibilityPermission {
+                footnote("While dictating, press Escape to cancel or Return to finish.")
+            } else {
+                footnote("Enable VoiceBarDictate in Privacy & Security → Accessibility to paste transcripts and use automatic context.")
+            }
         }
     }
 

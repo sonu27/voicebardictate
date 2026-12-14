@@ -145,7 +145,8 @@ swift run
 5. Optional: click the shortcut to record a new one, and choose toggle or hold-to-talk.
 6. Grant microphone permission when prompted.
 7. On first launch, the app shows the macOS Accessibility prompt. If you skip it, the panel shows a notice
-   that opens System Settings. Once you enable it, the app picks it up without restarting. It relaunches only
+   that opens System Settings. Check **Settings → Shortcut → Accessibility** for **Granted** or a link to
+   System Settings. VoiceBar refreshes the status when you return. It relaunches only
    if macOS does not allow key capture yet.
 8. To run at login, open Settings and enable **Start at login**.
 

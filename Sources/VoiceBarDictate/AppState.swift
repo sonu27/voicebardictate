@@ -374,18 +374,6 @@ final class AppState {
         registerHotkey()
     }
 
-    func promptAccessibilityPermission() {
-        if textInjector.hasAccessibilityPermission(promptIfNeeded: true) {
-            hasAccessibilityPermission = true
-            escapeKeyMonitor.enableExclusiveCaptureIfPossible()
-            statusMessage = "Accessibility permission is enabled."
-            clearError()
-        } else {
-            setError("Enable Accessibility for this app in System Settings > Privacy & Security > Accessibility.")
-            monitorAccessibilityPermissionUntilGranted()
-        }
-    }
-
     func copyLastTranscriptToClipboard() {
         guard !lastTranscript.isEmpty else { return }
         TextInjector.copyToClipboard(lastTranscript)
