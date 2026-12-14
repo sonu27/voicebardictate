@@ -24,7 +24,17 @@ enum DebugSnapshots {
              "Could you check the PostgreSQL connection before the meet", nil),
             ("overlay-hold", .listening(startedAt: started, hints: ListeningHints(releaseToInsert: true, capturesKeys: true)), 0.7, "", nil),
             ("overlay-long", .listening(startedAt: started.addingTimeInterval(-95), hints: keys), 0.6,
-             "So the plan is to finish the review first, and once that's done we can move the migration to Thursday, then send the summary to the whole team before lun",
+             """
+             So the plan is to finish the review first, and once that's done we can move the migration to Thursday. Let's send the summary to the whole team before lunch.
+
+             Could you include the latest performance numbers in the update? I'd like to know how long it takes to load the first page on a slow connection and how that compares with last week.
+             """,
+             nil),
+            ("overlay-overflow", .listening(startedAt: started.addingTimeInterval(-180), hints: keys), 0.6,
+             (1...18).map { "Line \($0) of the dictation." }.joined(separator: "\n"),
+             nil),
+            ("overlay-overflow-updated", .listening(startedAt: started.addingTimeInterval(-180), hints: keys), 0.6,
+             (1...24).map { "Line \($0) of the dictation." }.joined(separator: "\n"),
              nil),
             ("overlay-no-keys", .listening(startedAt: started, hints: ListeningHints(releaseToInsert: false, capturesKeys: false)),
              0.7, "Could you check the PostgreSQL connection", nil),
@@ -36,13 +46,27 @@ enum DebugSnapshots {
             ), 0, "", nil),
         ]
 
-        for (name, phase, level, liveText, silentDevice) in samples {
-            let model = RecordingOverlayModel()
-            model.phase = phase
-            model.level = level
-            model.liveText = liveText
-            model.silentDeviceName = silentDevice
-            write(RecordingOverlayView(model: model).background(Color(hex: 0x0B0C0F)), name: name, in: directory)
+        // ImageRenderer omits native scroll views. Host the actual overlay offscreen instead.
+        let model = RecordingOverlayModel()
+        let hosting = NSHostingView(rootView: RecordingOverlayView(model: model).background(Color(hex: 0x0B0C0F)))
+        let window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -10_000, y: -10_000), size: hosting.fittingSize),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.contentView = hosting
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        Task {
+            defer { window.orderOut(nil) }
+            for (name, phase, level, liveText, silentDevice) in samples {
+                model.phase = phase
+                model.level = level
+                model.liveText = liveText
+                model.silentDeviceName = silentDevice
+                try? await Task.sleep(for: .milliseconds(300))
+                write(hosting, name: name, in: directory)
+            }
         }
     }
 
@@ -70,11 +94,7 @@ enum DebugSnapshots {
             window.setContentSize(size)
             hosting.layoutSubtreeIfNeeded()
             try? await Task.sleep(for: .milliseconds(200))
-            if let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
-                hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-                try? bitmap.representation(using: .png, properties: [:])?
-                    .write(to: directory.appendingPathComponent("\(scenario.rawValue).png"))
-            }
+            write(hosting, name: scenario.rawValue, in: directory)
             restore()
         }
         window.orderOut(nil)
@@ -122,18 +142,11 @@ enum DebugSnapshots {
         }
     }
 
-    private static func write(_ view: some View, name: String, in directory: URL) {
-        let renderer = ImageRenderer(content: view.environment(\.colorScheme, .dark))
-        renderer.scale = 2
-        guard
-            let image = renderer.nsImage,
-            let tiff = image.tiffRepresentation,
-            let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
-        else {
-            return
-        }
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? png.write(to: directory.appendingPathComponent("\(name).png"))
+    private static func write(_ view: NSView, name: String, in directory: URL) {
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        try? bitmap.representation(using: .png, properties: [:])?
+            .write(to: directory.appendingPathComponent("\(name).png"))
     }
 }
 #endif

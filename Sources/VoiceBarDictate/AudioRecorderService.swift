@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 
 /// Microphone permission and capture via `AVAudioEngine`.
-/// Audio can be encoded to a local m4a file (OpenAI) and/or streamed to a buffer handler (Apple On-Device).
+/// Audio can be encoded to a local m4a file (OpenAI) and/or streamed to a buffer handler (Apple On-Device or Gemini Live).
 @MainActor
 final class AudioRecorderService {
     /// Called when the input device changes or disappears mid-recording (the engine stops itself).

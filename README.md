@@ -1,23 +1,23 @@
 # VoiceBarDictate (Native macOS Menu Bar Dictation)
 
-Native SwiftUI/AppKit menu bar app for dictation using OpenAI or on-device Apple speech-to-text.
+Native SwiftUI/AppKit menu bar app for dictation using OpenAI, Gemini Transcribe Live 1, or Apple On-Device.
 
 ## Features
 
-- Menu bar app. Click the icon for the dictation panel: start or stop dictation, switch between OpenAI and
-  on-device, and copy or paste the last transcript again. Right-click it for Settings and Quit.
+- Menu bar app. Click the icon for the dictation panel: start or stop dictation, switch engines, and copy or paste the last transcript again. Right-click it for Settings and Quit.
 - Dark mode only. The design reference is in [`docs/design`](docs/design).
 - Global hotkey, `Control + Option + Space` by default. Change it in Settings.
 - Two shortcut behaviors:
   - **Toggle** (default): press once to start recording, press again to stop and transcribe
   - **Hold to talk**: record while the shortcut is held, transcribe on release
-- While dictating, a small overlay shows a timer, an input level meter, and live text for on-device. `Escape`
+- While dictating, the overlay shows a timer and input level meter. With Gemini and Apple On-Device, the live preview expands upwards and scrolls as you speak. Scroll back to review earlier words. `Escape`
   cancels and `Return` finishes; you can also click **Insert** or **Cancel** in the overlay. It shows
   "Transcribing…" after you stop and disappears as soon as the text is pasted.
 - **OpenAI** (default) records to a local 16 kHz m4a and uploads it to `/v1/audio/transcriptions` when you stop. The model ID (`gpt-transcribe` by default) is configurable.
+- **Gemini Transcribe Live 1** streams 16 kHz mono audio to Google while you speak. The overlay shows a changing preview. When you stop, VoiceBar pastes the final transcript once. You can [add vocabulary hints and enable Smart transcription](#gemini-vocabulary-and-smart-transcription) without a second upload. [Google limits live sessions to 10 minutes](https://aistudio.google.com/docs/live-api/live-transcribe#limitations). Canceling stops the stream and discards the result. Audio already sent cannot be recalled.
 - **Apple On-Device** transcribes locally without an API key on supported Macs running macOS 26 or later. Audio streams into Apple's SpeechAnalyzer while you speak, so partial text appears in the overlay and the result is ready almost as soon as you stop. The language model downloads in the background when you first select this engine.
 - Pastes the transcript into the active app with a synthetic `Cmd+V`, then restores your previous clipboard. The temporary clipboard entry is marked transient, so clipboard managers ignore it.
-- API key stored in macOS Keychain
+- OpenAI and Gemini keys stored separately in macOS Keychain
 - Low idle CPU usage (no always-on audio processing)
 - Optional start-at-login toggle (when running from the signed `.app` bundle)
 
@@ -37,7 +37,7 @@ swift run
 swift test
 ```
 
-Tests use Swift Testing and cover settings persistence and migration, `.env` parsing, OpenAI request building and regional endpoint hints, shortcut validation, and the audio conversion and m4a encoding pipeline. Microphone capture, transcription, and paste injection still need manual verification.
+Tests use Swift Testing and cover settings persistence and migration, `.env` parsing, OpenAI request building and regional endpoint hints, Gemini streaming with a simulated WebSocket, shortcut validation, and the audio conversion and m4a encoding pipeline. Microphone capture, transcription, and paste injection still need manual verification.
 
 ## Run Without Terminal (Dockless Menu Bar App)
 
@@ -124,13 +124,13 @@ CODE_SIGN_IDENTITY="My Local Mac Dev Cert" \
    - `CONFIGURATION` (default: `Debug`)
    - `DERIVED_DATA_PATH` (default: `.build/XcodeDerivedData`)
 
-## Use `.env` For API Key (Debug Builds Only)
+## Use `.env` For API Keys (Debug Builds Only)
 
-In debug builds, if a `.env` file exists in the working directory or any parent, the app uses `OPENAI_API_KEY` from it and skips Keychain access. Release builds ignore `.env` files.
+In debug builds, if a `.env` file exists in the working directory or any parent, each nonempty key (`OPENAI_API_KEY` or `GEMINI_API_KEY`) overrides Keychain access for that provider only. Release builds ignore `.env` files.
 
 ```bash
 cp .env.example .env
-# edit .env and set OPENAI_API_KEY
+# edit .env and set OPENAI_API_KEY, GEMINI_API_KEY, or both
 swift run
 ```
 
@@ -138,7 +138,7 @@ swift run
 
 1. Launch the app (from `swift run` or Xcode).
 2. Open Settings: right-click the menu bar icon and choose **Settings…**, or use the `⋯` button in the panel.
-3. Choose an engine. For OpenAI, paste your OpenAI API key.
+3. Choose an engine. For Gemini Transcribe Live 1, enter a [Gemini API key from Google AI Studio](https://aistudio.google.com/apikey). Leave Language blank for automatic detection or use a language tag such as `en-GB`. For OpenAI, enter your OpenAI API key. Apple On-Device needs no key.
 4. If you use OpenAI with a regional project, set the API Base URL:
    - EU: `https://eu.api.openai.com`
    - US: `https://us.api.openai.com`
@@ -148,6 +148,18 @@ swift run
    that opens System Settings. Once you enable it, the app picks it up without restarting. It relaunches only
    if macOS does not allow key capture yet.
 8. To run at login, open Settings and enable **Start at login**.
+
+## Gemini vocabulary and Smart transcription
+
+Select **Gemini Transcribe Live 1** in Settings. These options affect Gemini only.
+
+- **Personal dictionary** saves preferred spellings on this Mac. Separate words or phrases with commas or new lines. VoiceBar sends these terms to Google on each Gemini dictation. Leave the dictionary empty to send none.
+- **Use text near the cursor** looks for names, acronyms and technical identifiers in the focused text field.
+- **Use visible text in the active window** considers accessible static text such as conversation messages. It skips editable fields. Both automatic sources start off and apply across apps when enabled.
+- **Review last vocabulary** shows the terms sent with the last Gemini session. This list stays in memory and resets on the next Gemini dictation, a vocabulary settings change or app exit.
+- **Smart transcription** lets Gemini clean up fillers and apply spoken corrections to the current dictation. The live preview can differ from the final paste. Existing documents are never supplied as editing input.
+
+VoiceBar uses macOS Accessibility once at the start of dictation. It takes no screenshots. Automatic hints are limited to 80 terms within Google's 1,000-term total. Dictionary entries take priority, followed by the text field and then the window. VoiceBar skips recognised password fields and filters likely sensitive tokens, but extracted names and identifiers can still be confidential. Leave automatic sources off for sensitive work. Apps that provide limited Accessibility data may contribute few or no terms. The dictionary is saved in local preferences, so keep secrets out of it.
 
 ## Upgrading
 

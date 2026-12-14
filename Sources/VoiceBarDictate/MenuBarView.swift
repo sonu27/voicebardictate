@@ -87,7 +87,14 @@ struct MenuBarView: View {
 
     @ViewBuilder
     private var engineCaption: some View {
-        if appState.isRecording {
+        if appState.model == .gemini {
+            let settings = appState.geminiPreferences
+            let usesTerms = settings.useField || settings.useWindow || !settings.dictionary.isEmpty
+            Label(usesTerms ? "Audio and vocabulary go to Google" : "Audio streams to Google · Gemini Live",
+                  systemImage: "icloud.and.arrow.up")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textSecondary)
+        } else if appState.isRecording {
             Text("You can switch engines after this dictation.")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textTertiary)
@@ -196,6 +203,7 @@ private struct EngineSwitch: View {
         HStack(spacing: 0) {
             segment("On-device", engine: .appleOnDevice, isAvailable: appState.isOnDeviceSupported)
             segment("OpenAI", engine: .gptTranscribe, isAvailable: true)
+            segment("Gemini", engine: .gemini, isAvailable: true)
         }
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.segmentTrack))
@@ -257,13 +265,13 @@ private struct NoticeCard: View {
             )
         case .apiKeyMissing:
             WarningCard(
-                message: "Add your OpenAI API key to dictate with OpenAI.",
+                message: "Add your \(appState.model.shortName) API key in Settings to start dictating.",
                 actionTitle: "Open Settings",
                 action: openSettings
             )
         case .onDeviceUnavailable:
             WarningCard(
-                message: "On-device dictation needs macOS 26 or later. Switch to OpenAI to dictate.",
+                message: "On-device dictation needs macOS 26 or later. Choose OpenAI or Gemini to dictate.",
                 actionTitle: nil,
                 action: {}
             )

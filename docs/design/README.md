@@ -18,15 +18,16 @@ and `Theme.swift`. Right-clicking the menu bar icon shows Settings and Quit.
 ## Behaviour decisions captured in the mockups
 
 - The privacy caption follows the engine: "Audio stays on this Mac" for on-device,
-  "Audio is sent to OpenAI · <model>" for OpenAI.
+  "Audio is sent to OpenAI · <model>" for OpenAI, and "Audio streams to Google · Gemini Live" for Gemini.
 - The popover shows at most one notice at a time, in this order: model download, Accessibility missing,
   microphone denied, API key missing, on-device unavailable, other errors, one-off info (e.g. a retired
   OpenAI model was replaced).
 - While the on-device model downloads, Start is dimmed but still clickable; clicking explains why it cannot
   start. The app never falls back to OpenAI on its own.
 - The engine switch is disabled (not hidden) while dictating.
-- The overlay shows live text for on-device (2 lines, cut from the start so the newest words stay visible),
-  a timer, and keycap hints (`↩ Insert`, `esc Cancel`; "Release to insert" in hold mode).
+- The 560 pt listening card stays centred 18 pt above the bottom of the visible screen. For on-device and Gemini,
+  the preview grows upwards to about 12 lines, then scrolls with the latest words. The full preview remains
+  scrollable during dictation. The timer stays above the text and the footer keeps its keycap hints (`↩ Insert`, `esc Cancel`; "Release to insert" in hold mode).
 - "No audio from <device>" appears only if no sound at all has been heard ~4 s into a recording.
 - After dictation stops, the overlay shows "Transcribing…" and disappears as soon as the text is pasted. The
   mockup's "Inserted · N words" card was dropped so nothing stays on screen; if no speech was heard, the

@@ -36,6 +36,8 @@ enum MenuBarIconState: Equatable {
 /// Editable settings, saved together from the Settings window.
 struct SettingsDraft: Equatable {
     var apiKey: String
+    var geminiAPIKey: String
+    var geminiPreferences = GeminiPreferences()
     var model: TranscriptionModel
     var openAIModelID: String
     var apiBaseURL: String
@@ -66,13 +68,16 @@ final class AppState {
     private(set) var appleModelDownloadLanguageName = ""
     /// When the current recording began; drives the timers in the popover and the overlay.
     private(set) var recordingStartedAt: Date?
-    /// Partial text from a live (on-device) transcriber while recording.
+    /// Partial text from a live transcriber while recording.
     private(set) var liveText = ""
     private(set) var hasAccessibilityPermission = AXIsProcessTrusted()
     private(set) var isMicrophoneDenied = false
     private(set) var infoMessage: String?
 
     private(set) var apiKey: String
+    private(set) var geminiAPIKey: String
+    private(set) var geminiPreferences: GeminiPreferences
+    private(set) var lastGeminiVocabulary: [String]?
     private(set) var model: TranscriptionModel
     private(set) var openAIModelID: String
     private(set) var apiBaseURL: String
@@ -90,6 +95,18 @@ final class AppState {
         settingsStore.isUsingDotEnvAPIKey
     }
 
+    var isUsingDotEnvGeminiKey: Bool {
+        settingsStore.isUsingDotEnvGeminiKey
+    }
+
+    private var isAPIKeyMissing: Bool {
+        switch model {
+        case .gptTranscribe: return apiKey.isEmpty
+        case .gemini: return geminiAPIKey.isEmpty
+        case .appleOnDevice: return false
+        }
+    }
+
     var canConfigureLaunchAtLogin: Bool {
         launchAtLoginService.isSupportedEnvironment
     }
@@ -97,6 +114,8 @@ final class AppState {
     var currentSettings: SettingsDraft {
         SettingsDraft(
             apiKey: apiKey,
+            geminiAPIKey: geminiAPIKey,
+            geminiPreferences: geminiPreferences,
             model: model,
             openAIModelID: openAIModelID,
             apiBaseURL: apiBaseURL,
@@ -134,7 +153,7 @@ final class AppState {
         }
         if !hasAccessibilityPermission { return .accessibilityMissing }
         if isMicrophoneDenied { return .microphoneDenied }
-        if model == .gptTranscribe, apiKey.isEmpty { return .apiKeyMissing }
+        if isAPIKeyMissing { return .apiKeyMissing }
         if model == .appleOnDevice, !isOnDeviceSupported { return .onDeviceUnavailable }
         if let errorMessage { return .error(errorMessage) }
         if let infoMessage { return .info(infoMessage) }
@@ -171,12 +190,14 @@ final class AppState {
         /// Audio is written to a file and uploaded after recording stops.
         case openAI
         /// Audio streams into a live session; `startTask` attaches the session to the recorder.
-        case live(any LiveTranscriptionSession, startTask: Task<Void, Error>)
+        case live(any LiveTranscriptionSession, startTask: Task<Void, Error>?)
     }
 
     init(settingsStore: SettingsStore = SettingsStore()) {
         self.settingsStore = settingsStore
-        self.apiKey = settingsStore.loadAPIKey()
+        self.apiKey = settingsStore.loadAPIKey().trimmingCharacters(in: .whitespacesAndNewlines)
+        self.geminiAPIKey = settingsStore.loadGeminiAPIKey().trimmingCharacters(in: .whitespacesAndNewlines)
+        self.geminiPreferences = settingsStore.geminiPreferences
         self.model = settingsStore.model
         self.openAIModelID = settingsStore.openAIModelID
         self.apiBaseURL = settingsStore.apiBaseURL
@@ -278,19 +299,33 @@ final class AppState {
 
     func saveSettings(_ draft: SettingsDraft) {
         let trimmedKey = draft.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedKey != apiKey {
-            do {
+        let geminiKey = draft.geminiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            if trimmedKey != apiKey, !isUsingDotEnvAPIKey {
                 try settingsStore.saveAPIKey(trimmedKey)
                 apiKey = trimmedKey
-            } catch {
-                setError("Could not save API key: \(error.localizedDescription)")
+                clearError()
             }
+            if geminiKey != geminiAPIKey, !isUsingDotEnvGeminiKey {
+                try settingsStore.saveGeminiAPIKey(geminiKey)
+                geminiAPIKey = geminiKey
+                clearError()
+            }
+        } catch {
+            setError(error.localizedDescription)
+            return
         }
 
         let previousModel = model
         let previousLanguage = language
+        if draft.geminiPreferences != geminiPreferences {
+            settingsStore.geminiPreferences = draft.geminiPreferences
+            geminiPreferences = settingsStore.geminiPreferences
+            lastGeminiVocabulary = nil
+        }
 
         if canChangeModel, draft.model != model {
+            clearError()
             model = draft.model
             settingsStore.model = draft.model
         }
@@ -551,10 +586,9 @@ final class AppState {
 
     private func performStart(generation: Int) async {
         let selectedModel = model
-        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let language = language.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard selectedModel == .appleOnDevice || !key.isEmpty else {
-            failStart("Add your OpenAI API key in Settings before recording.")
+        guard !isAPIKeyMissing else {
+            failStart("Add your \(selectedModel.shortName) API key in Settings before recording.")
             return
         }
 
@@ -571,6 +605,8 @@ final class AppState {
             case .gptTranscribe:
                 _ = try recorderService.startRecording(writesFile: true)
                 activeRecording = .openAI
+            case .gemini:
+                activeRecording = try startGeminiRecording(language: language)
             case .appleOnDevice:
                 guard #available(macOS 26.0, *) else { throw AppleTranscriptionError.unavailable }
                 guard let recording = try await startAppleRecording(language: language, generation: generation) else {
@@ -615,6 +651,31 @@ final class AppState {
         liveText = ""
     }
 
+    private func startGeminiRecording(language: String) throws -> ActiveRecording {
+        let preferences = geminiPreferences
+        let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        lastGeminiVocabulary = nil
+        let sink = try recorderService.startRecording(writesFile: false, buffersUntilHandlerAttached: true)
+        let session = GeminiLiveTranscription(apiKey: geminiAPIKey, language: language)
+        do {
+            let handler = try session.start(
+                inputFormat: sink.inputFormat,
+                smart: preferences.smart,
+                vocabulary: { await DictationContext.vocabulary(for: preferences, pid: pid) },
+                onVocabularySent: { [weak self] in self?.lastGeminiVocabulary = $0 },
+                onUpdate: { [weak self] in self?.updateLiveText($0) },
+                onFailure: { [weak self, weak session] error in
+                    if let session { self?.failLiveSession(session, error: error) }
+                }
+            )
+            sink.attachBufferHandler(handler)
+            return .live(session, startTask: nil)
+        } catch {
+            recorderService.stopRecording()
+            throw error
+        }
+    }
+
     /// Returns nil when the start was abandoned (cancelled, or the language model still needs downloading).
     @available(macOS 26.0, *)
     private func startAppleRecording(language: String, generation: Int) async throws -> ActiveRecording? {
@@ -655,8 +716,8 @@ final class AppState {
     private func failLiveSession(_ session: any LiveTranscriptionSession, error: Error) {
         guard case .live(let active, _) = activeRecording, active === session else { return }
         cancelRecording()
-        setError("Apple On-Device could not start: \(error.localizedDescription)")
-        recordingOverlay.showError(title: "Couldn't start on-device dictation", detail: error.localizedDescription)
+        setError("\(model.shortName) dictation failed. \(error.localizedDescription)")
+        recordingOverlay.showError(title: "\(model.shortName) dictation failed", detail: error.localizedDescription)
     }
 
     private func stopAndTranscribe() async {
@@ -664,7 +725,7 @@ final class AppState {
         activeRecording = nil
         endRecordingState()
         phase = .transcribing
-        recordingOverlay.showTranscribing(engineName: model == .appleOnDevice ? "On-device" : "OpenAI")
+        recordingOverlay.showTranscribing(engineName: model.shortName)
         statusMessage = "Transcribing..."
 
         let audioFileURL = recorderService.stopRecording()
@@ -701,7 +762,7 @@ final class AppState {
             }
         case .live(let session, let startTask):
             task = Task {
-                try await startTask.value
+                try await startTask?.value
                 return try await session.finish()
             }
         }
@@ -773,7 +834,7 @@ final class AppState {
             try? FileManager.default.removeItem(at: audioURL)
         }
         if case .live(let session, let startTask) = recording {
-            startTask.cancel()
+            startTask?.cancel()
             Task { await session.cancel() }
         }
 
@@ -993,6 +1054,7 @@ extension AppState {
     enum DebugScenario: String, CaseIterable {
         case idleOnDevice = "popover-idle"
         case recording = "popover-recording"
+        case gemini = "popover-gemini"
         case downloading = "popover-downloading"
         case holdOpenAIPermissionMissing = "popover-hold-openai"
     }
@@ -1004,6 +1066,10 @@ extension AppState {
         errorMessage = nil
         hasAccessibilityPermission = true
         switch scenario {
+        case .gemini:
+            model = .gemini
+            lastTranscript = ""
+            lastTranscriptDate = nil
         case .idleOnDevice:
             model = .appleOnDevice
             lastTranscript = "Could you check the PostgreSQL connection before the meeting?"

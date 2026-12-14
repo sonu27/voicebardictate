@@ -3,11 +3,14 @@ import Observation
 import SwiftUI
 
 private enum OverlayLayout {
-    static let wideWidth: CGFloat = 340
+    static let listeningWidth: CGFloat = 560
+    /// Twelve lines at 16 pt each with 3 pt between lines.
+    static let transcriptHeight: CGFloat = 225
+    static let noticeWidth: CGFloat = 340
     static let compactWidth: CGFloat = 220
     /// The panel is a fixed transparent canvas; the card sits at its bottom edge and grows upwards,
     /// so changing state never needs a window resize and the card's bottom edge never moves.
-    static let canvasSize = NSSize(width: 380, height: 200)
+    static let canvasSize = NSSize(width: listeningWidth + 2 * shadowMargin, height: transcriptHeight + 144)
     /// Room around the card for its shadow.
     static let shadowMargin: CGFloat = 20
     static let bottomInset: CGFloat = 18 - shadowMargin
@@ -108,7 +111,8 @@ final class RecordingOverlayController {
         panel.contentView = FirstClickHostingView(rootView: RecordingOverlayView(
             model: model,
             onInsert: { [weak self] in self?.onInsert?() },
-            onCancel: { [weak self] in self?.onCancel?() }
+            onCancel: { [weak self] in self?.onCancel?() },
+            onCardResize: { [weak self] in self?.updateMouseInteractivity() }
         ))
         panel.acceptsMouseMovedEvents = true
         panel.backgroundColor = .clear
@@ -165,7 +169,7 @@ final class RecordingOverlayController {
     }
 
     private func updateMouseInteractivity() {
-        guard let panel else { return }
+        guard let panel, case .listening = model.phase else { return }
         let mouse = NSEvent.mouseLocation
         // `cardFrame` is in SwiftUI's top-left-origin coordinates within the panel.
         let local = NSPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
@@ -221,6 +225,7 @@ struct RecordingOverlayView: View {
     let model: RecordingOverlayModel
     var onInsert: () -> Void = {}
     var onCancel: () -> Void = {}
+    var onCardResize: () -> Void = {}
 
     var body: some View {
         VStack {
@@ -231,11 +236,14 @@ struct RecordingOverlayView: View {
                 })
                 .padding(.bottom, OverlayLayout.shadowMargin)
         }
+        .frame(width: OverlayLayout.canvasSize.width, height: OverlayLayout.canvasSize.height)
         .coordinateSpace(name: "canvas")
         .onPreferenceChange(CardFrameKey.self) { frame in
-            MainActor.assumeIsolated { model.cardFrame = frame }
+            MainActor.assumeIsolated {
+                model.cardFrame = frame
+                onCardResize()
+            }
         }
-        .frame(width: OverlayLayout.canvasSize.width, height: OverlayLayout.canvasSize.height)
         .animation(.snappy(duration: 0.2), value: model.phase)
         .animation(.snappy(duration: 0.2), value: model.liveText.isEmpty)
         .animation(.snappy(duration: 0.2), value: model.silentDeviceName)
@@ -249,7 +257,7 @@ struct RecordingOverlayView: View {
             EmptyView()
         case .listening(let startedAt, let hints):
             listening(startedAt: startedAt, hints: hints)
-                .cardStyle(width: OverlayLayout.wideWidth)
+                .cardStyle(width: OverlayLayout.listeningWidth)
         case .transcribing(let engineName):
             HStack(spacing: 8) {
                 Spinner()
@@ -265,10 +273,10 @@ struct RecordingOverlayView: View {
             .cardStyle(width: OverlayLayout.compactWidth)
         case .message(let message):
             notice(icon: "info.circle", iconColor: Theme.accentBright, title: message, detail: nil)
-                .cardStyle(width: OverlayLayout.wideWidth)
+                .cardStyle(width: OverlayLayout.noticeWidth)
         case .error(let title, let detail):
             notice(icon: "exclamationmark.circle", iconColor: Theme.errorAccent, title: title, detail: detail)
-                .cardStyle(width: OverlayLayout.wideWidth)
+                .cardStyle(width: OverlayLayout.noticeWidth)
         }
     }
 
@@ -285,15 +293,18 @@ struct RecordingOverlayView: View {
             }
 
             if !model.liveText.isEmpty {
-                // About two lines at this width; showing the tail keeps the newest words visible.
-                Text(DictationFormat.tail(model.liveText, maxCharacters: 96))
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textBody)
-                    .lineSpacing(2)
-                    .lineLimit(2)
-                    .truncationMode(.head)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 7)
+                // Grow by wrapped lines until the preview fills, then keep the full text scrollable.
+                ViewThatFits(in: .vertical) {
+                    transcript
+                    ScrollView {
+                        transcript
+                    }
+                    .defaultScrollAnchor(.bottom)
+                    .frame(height: OverlayLayout.transcriptHeight)
+                }
+                .frame(maxHeight: OverlayLayout.transcriptHeight)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
             }
 
             if let deviceName = model.silentDeviceName {
@@ -321,6 +332,15 @@ struct RecordingOverlayView: View {
                 .padding(.top, 4)
             }
         }
+    }
+
+    private var transcript: some View {
+        Text(verbatim: model.liveText)
+            .font(.system(size: 13))
+            .foregroundStyle(Theme.textBody)
+            .lineSpacing(3)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func notice(icon: String, iconColor: Color, title: String, detail: String?) -> some View {

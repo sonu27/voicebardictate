@@ -5,6 +5,7 @@ final class SettingsStore {
         static let apiBaseURL = "settings.apiBaseURL"
         static let model = "settings.model"
         static let openAIModelID = "settings.openAIModelID"
+        static let geminiPreferences = "settings.geminiPreferences"
         static let language = "settings.language"
         static let prompt = "settings.prompt"
         static let startAtLogin = "settings.startAtLogin"
@@ -19,7 +20,9 @@ final class SettingsStore {
     private let keychain: KeychainService
     private let legacyKeychain: KeychainService
     private let apiKeyAccount = "openai.api.key"
+    private let geminiKeyAccount = "gemini.api.key"
     private let dotEnvAPIKey: String?
+    private let dotEnvGeminiKey: String?
 
     /// Set when an earlier version's stored OpenAI model ID was replaced on launch.
     private(set) var migratedLegacyModelID: String?
@@ -33,9 +36,9 @@ final class SettingsStore {
         self.defaults = defaults
         self.keychain = keychain
         self.legacyKeychain = legacyKeychain
-        self.dotEnvAPIKey = loadsDotEnv
-            ? Self.findDotEnvFileURL().flatMap { DotEnv.value(for: "OPENAI_API_KEY", inFileAt: $0) }
-            : nil
+        let envFile = loadsDotEnv && Self.dotEnvEnabled ? Self.findDotEnvFileURL() : nil
+        self.dotEnvAPIKey = envFile.flatMap { DotEnv.value(for: "OPENAI_API_KEY", inFileAt: $0) }
+        self.dotEnvGeminiKey = envFile.flatMap { DotEnv.value(for: "GEMINI_API_KEY", inFileAt: $0) }
         migrateLegacyModelIfNeeded()
     }
 
@@ -72,6 +75,21 @@ final class SettingsStore {
         }
         set {
             defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: DefaultsKey.openAIModelID)
+        }
+    }
+
+    var geminiPreferences: GeminiPreferences {
+        get {
+            guard let data = defaults.data(forKey: DefaultsKey.geminiPreferences),
+                  let settings = try? JSONDecoder().decode(GeminiPreferences.self, from: data) else {
+                return GeminiPreferences()
+            }
+            return settings
+        }
+        set {
+            var settings = newValue
+            settings.dictionary = settings.personalTerms.joined(separator: "\n")
+            defaults.set(try? JSONEncoder().encode(settings), forKey: DefaultsKey.geminiPreferences)
         }
     }
 
@@ -139,6 +157,19 @@ final class SettingsStore {
         dotEnvAPIKey != nil
     }
 
+    var isUsingDotEnvGeminiKey: Bool {
+        dotEnvGeminiKey != nil
+    }
+
+    func loadGeminiAPIKey() -> String {
+        dotEnvGeminiKey ?? keychain.read(account: geminiKeyAccount) ?? ""
+    }
+
+    func saveGeminiAPIKey(_ key: String) throws {
+        guard dotEnvGeminiKey == nil else { return }
+        try persistKey(key, account: geminiKeyAccount)
+    }
+
     func loadAPIKey() -> String {
         if let dotEnvAPIKey {
             return dotEnvAPIKey
@@ -150,18 +181,17 @@ final class SettingsStore {
     }
 
     func saveAPIKey(_ apiKey: String) throws {
-        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard dotEnvAPIKey == nil else { return }
+        try persistKey(apiKey, account: apiKeyAccount)
+    }
 
-        if dotEnvAPIKey != nil {
-            // .env key is authoritative; skip Keychain writes to avoid prompts during local iteration.
-            return
-        }
-
+    private func persistKey(_ key: String, account: String) throws {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            try keychain.delete(account: apiKeyAccount)
+            try keychain.delete(account: account)
             return
         }
-        try keychain.save(trimmed, account: apiKeyAccount)
+        try keychain.save(trimmed, account: account)
     }
 
     /// Moves a key saved under the old placeholder Keychain service to the current one.

@@ -2,6 +2,7 @@
 /// The OpenAI model ID sent to the API is a separate setting (`SettingsStore.openAIModelID`).
 enum TranscriptionModel: String, CaseIterable {
     case gptTranscribe = "gpt-transcribe"
+    case gemini = "gemini"
     case appleOnDevice = "apple-on-device"
 
     static let defaultOpenAIModelID = "gpt-transcribe"
@@ -13,9 +14,18 @@ enum TranscriptionModel: String, CaseIterable {
         "whisper-1"
     ]
 
+    var shortName: String {
+        switch self {
+        case .gptTranscribe: return "OpenAI"
+        case .gemini: return "Gemini"
+        case .appleOnDevice: return "On-device"
+        }
+    }
+
     var displayName: String {
         switch self {
         case .gptTranscribe: return "OpenAI"
+        case .gemini: return "Gemini Transcribe Live 1"
         case .appleOnDevice: return "Apple On-Device"
         }
     }

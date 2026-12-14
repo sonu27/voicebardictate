@@ -7,6 +7,7 @@ struct SettingsView: View {
 
     @State private var draft = SettingsDraft(
         apiKey: "",
+        geminiAPIKey: "",
         model: .gptTranscribe,
         openAIModelID: TranscriptionModel.defaultOpenAIModelID,
         apiBaseURL: SettingsStore.defaultAPIBaseURL,
@@ -17,6 +18,7 @@ struct SettingsView: View {
         hotkeyMode: .toggle
     )
     @State private var revealAPIKey = false
+    @State private var showVocabulary = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,12 +26,16 @@ struct SettingsView: View {
                 transcriptionSection
                 if draft.model == .gptTranscribe {
                     openAISection
+                } else if draft.model == .gemini {
+                    geminiSection
+                    vocabularySection
                 }
                 languageSection
                 shortcutSection
                 launchSection
             }
             .formStyle(.grouped)
+            .frame(height: min(580, (NSScreen.main?.visibleFrame.height ?? 720) - 120))
 
             HStack {
                 Button("Cancel") {
@@ -45,6 +51,7 @@ struct SettingsView: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!appState.canChangeModel && draft.model != appState.model)
+                .disabled(draft.geminiPreferences.personalTerms.count > 1_000)
             }
             .padding([.horizontal, .bottom], 20)
             .padding(.top, 4)
@@ -52,6 +59,7 @@ struct SettingsView: View {
         .frame(width: 540)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear {
+            revealAPIKey = false
             draft = appState.currentSettings
         }
     }
@@ -64,6 +72,7 @@ struct SettingsView: View {
                 }
             }
             .disabled(!appState.canChangeModel)
+            .onChange(of: draft.model) { revealAPIKey = false }
         } header: {
             Text("Transcription")
         } footer: {
@@ -75,18 +84,94 @@ struct SettingsView: View {
         }
     }
 
+    @ViewBuilder
+    private func keyFields(_ key: Binding<String>, placeholder: String, fromEnvironment: Bool) -> some View {
+        Group {
+            if revealAPIKey {
+                TextField("API Key", text: key, prompt: Text(placeholder))
+            } else {
+                SecureField("API Key", text: key, prompt: Text(placeholder))
+            }
+        }
+        .disabled(fromEnvironment)
+
+        Toggle("Show API key", isOn: $revealAPIKey)
+    }
+
+    private var geminiSection: some View {
+        Section {
+            keyFields($draft.geminiAPIKey, placeholder: "Gemini API key", fromEnvironment: appState.isUsingDotEnvGeminiKey)
+            Link("Get a Gemini API key", destination: URL(string: "https://aistudio.google.com/apikey")!)
+            Toggle("Smart transcription", isOn: $draft.geminiPreferences.smart)
+        } header: {
+            Text("Google Gemini")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if appState.isUsingDotEnvGeminiKey {
+                    footnote("Using GEMINI_API_KEY from .env for this debug build.")
+                }
+                footnote("Audio streams to Google for up to 10 minutes. Smart mode cleans up fillers and applies spoken edits to this dictation when you stop.")
+            }
+        }
+    }
+
+    private var vocabularySection: some View {
+        let count = draft.geminiPreferences.personalTerms.count
+        return Section {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Personal dictionary")
+                    Spacer()
+                    Text("\(count) / 1,000")
+                        .font(.caption)
+                        .foregroundStyle(count > 1_000 ? Color.red : Color.secondary)
+                }
+                TextEditor(text: $draft.geminiPreferences.dictionary)
+                    .font(.body)
+                    .autocorrectionDisabled()
+                    .scrollContentBackground(.hidden)
+                    .padding(5)
+                    .frame(height: 76)
+                    .background(.black.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
+                    .accessibilityLabel("Personal dictionary")
+                footnote("Separate names or phrases with commas or new lines. Try PostgreSQL, gRPC, VoiceBar.")
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Automatic context")
+                footnote("Google receives your dictionary and up to 80 terms from enabled sources across apps. These can include private names. VoiceBar uses Accessibility and takes no screenshots.")
+            }
+            Toggle("Use text near the cursor", isOn: $draft.geminiPreferences.useField)
+            Toggle("Use visible text in the active window", isOn: $draft.geminiPreferences.useWindow)
+            if let terms = appState.lastGeminiVocabulary {
+                Button("Review last vocabulary (\(terms.count))") { showVocabulary = true }
+                    .popover(isPresented: $showVocabulary) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Terms sent to Gemini").font(.headline)
+                            ScrollView {
+                                Text(terms.isEmpty ? "No terms were sent." : terms.joined(separator: "\n"))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .frame(maxHeight: 260)
+                        }
+                        .padding().frame(width: 320)
+                    }
+            }
+        } header: {
+            Text("Gemini vocabulary")
+        } footer: {
+            if !appState.hasAccessibilityPermission && (draft.geminiPreferences.useField || draft.geminiPreferences.useWindow) {
+                footnote("Grant Accessibility below to use automatic context.")
+            } else {
+                footnote("Your dictionary is saved on this Mac. You can review the last terms sent here after dictating.")
+            }
+        }
+        .disabled(!appState.canChangeModel)
+    }
+
     private var openAISection: some View {
         Section {
-            Group {
-                if revealAPIKey {
-                    TextField("API Key", text: $draft.apiKey, prompt: Text("sk-..."))
-                } else {
-                    SecureField("API Key", text: $draft.apiKey, prompt: Text("sk-..."))
-                }
-            }
-            .disabled(appState.isUsingDotEnvAPIKey)
-
-            Toggle("Show API key", isOn: $revealAPIKey)
+            keyFields($draft.apiKey, placeholder: "sk-...", fromEnvironment: appState.isUsingDotEnvAPIKey)
 
             TextField("Model", text: $draft.openAIModelID, prompt: Text(TranscriptionModel.defaultOpenAIModelID))
 
@@ -114,7 +199,7 @@ struct SettingsView: View {
                 prompt: Text(draft.model == .appleOnDevice ? "System language" : "Auto-detect")
             )
         } footer: {
-            footnote(draft.model == .appleOnDevice ? "Optional, for example en-GB." : "Optional, for example en.")
+            footnote(draft.model == .gptTranscribe ? "Optional, for example en." : "Optional, for example en-GB.")
         }
     }
 
