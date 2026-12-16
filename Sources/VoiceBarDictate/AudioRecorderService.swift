@@ -47,6 +47,37 @@ final class AudioRecorderService {
             throw RecorderError.alreadyRecording
         }
 
+        let engine: AVAudioEngine
+        let sink: RecordingSink
+        do {
+            (engine, sink) = try Self.startEngine(writesFile: writesFile, buffersUntilHandlerAttached: buffersUntilHandlerAttached)
+        } catch RecorderError.recordingFailed {
+            // Right after an input change or wake the HAL can hand a new engine a dead device ('!dev', 560227702);
+            // a second fresh engine picks up the current default.
+            Thread.sleep(forTimeInterval: 0.2)
+            (engine, sink) = try Self.startEngine(writesFile: writesFile, buffersUntilHandlerAttached: buffersUntilHandlerAttached)
+        }
+
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let engine = self.engine, !engine.isRunning else { return }
+                self.onInputInterrupted?()
+            }
+        }
+
+        self.engine = engine
+        self.sink = sink
+        return sink
+    }
+
+    private static func startEngine(
+        writesFile: Bool,
+        buffersUntilHandlerAttached: Bool
+    ) throws -> (AVAudioEngine, RecordingSink) {
         let engine = AVAudioEngine()
         let inputNode = engine.inputNode
         let inputFormat = inputNode.outputFormat(forBus: 0)
@@ -54,7 +85,7 @@ final class AudioRecorderService {
             throw RecorderError.noInputDevice
         }
 
-        let fileURL = writesFile ? try Self.makeRecordingURL() : nil
+        let fileURL = writesFile ? try makeRecordingURL() : nil
         let sink = try RecordingSink(
             inputFormat: inputFormat,
             fileURL: fileURL,
@@ -72,21 +103,7 @@ final class AudioRecorderService {
             }
             throw RecorderError.recordingFailed(error.localizedDescription)
         }
-
-        configurationObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange,
-            object: engine,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let engine = self.engine, !engine.isRunning else { return }
-                self.onInputInterrupted?()
-            }
-        }
-
-        self.engine = engine
-        self.sink = sink
-        return sink
+        return (engine, sink)
     }
 
     /// Stops capture and finalizes the file, if one was written. Safe to call when not recording.
